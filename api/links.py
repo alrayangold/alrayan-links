@@ -609,7 +609,10 @@ def _blob_put(pathname, body, ctype):
 
 
 def _blob_delete(pathname):
-    attempts = (({"x-vercel-blob-access": "private"}, ""), ({}, "?access=private"), ({"x-vercel-blob-access": "private"}, "?access=private"))
+    attempts = (({"x-vercel-blob-access": "private", "x-api-version": "7"}, ""),
+                ({"x-vercel-blob-access": "private"}, ""),
+                ({}, "?access=private"),
+                ({"x-api-version": "7"}, ""))
     for extra, q in attempts:
         try:
             h = dict(_blob_auth())
@@ -621,6 +624,30 @@ def _blob_delete(pathname):
         except Exception:
             continue
     return False
+
+
+def _blob_delete2(pathname):
+    errs = []
+    attempts = (({"x-vercel-blob-access": "private", "x-api-version": "7"}, ""),
+                ({"x-vercel-blob-access": "private"}, ""),
+                ({}, "?access=private"),
+                ({"x-api-version": "7"}, ""))
+    for extra, q in attempts:
+        try:
+            h = dict(_blob_auth())
+            h.update(extra)
+            req = urllib.request.Request(_blob_base() + "/" + pathname + q, method="DELETE", headers=h)
+            with urllib.request.urlopen(req, timeout=8) as r:
+                r.read()
+            return True, ""
+        except Exception as e:
+            d = str(e)[:80]
+            try:
+                d += " " + e.read().decode()[:150]
+            except Exception:
+                pass
+            errs.append(d)
+    return False, " | ".join(errs)
 
 
 def _blob_fetch(pathname):
@@ -1092,7 +1119,8 @@ class handler(BaseHTTPRequestHandler):
             name = str(body.get("name", ""))
             if not re.match(r"^ads/[a-f0-9]{6,32}\.(jpg|png)$", name):
                 return self._json({"error": "اسم غير صالح"}, 400)
-            return self._json({"ok": _blob_delete(name)})
+            ok, err = _blob_delete2(name)
+            return self._json({"ok": ok, "dbg": err[:300]})
 
         if act == "set_pw":
             new = str(body.get("new", ""))
