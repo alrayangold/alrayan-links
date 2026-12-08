@@ -353,6 +353,11 @@ const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 const ORIGIN="https://alrayan-links.vercel.app";
 let PW="", ADIMG="", ADVID="", ADS=[], CFG={per_link:1};
 const short=c=>ORIGIN+"/l/"+c;
+function wtime(w){
+  if(!w||!w.t) return (w&&w.when)||"";
+  const d=new Date(w.t*1000),p=n=>String(n).padStart(2,"0");
+  return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes());
+}
 async function api(action,extra){
   const body=Object.assign({action:action,password:PW},extra||{});
   const r=await fetch("/api/links",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -498,7 +503,7 @@ async function loadMoney(){
   $("wd_list").innerHTML='<div style="font-size:13px;color:#f5c542;margin:8px 0 2px">طلبات السحب</div>'+I.map(w=>{
     const st=w.status==="paid"?'<span class="badge" style="color:#8fe0a5;border-color:rgba(143,224,165,.5)">اتحول</span>':(w.status==="rejected"?'<span class="badge" style="color:#ff8f8f">مرفوض</span>':'<span class="badge" style="color:#f5c542">قيد المراجعة</span>');
     const btns=w.status==="pending"?('<button data-wd="'+esc(w.id)+'" data-a="pay" style="font:inherit;font-size:12px;padding:5px 10px;border-radius:9px;border:1px solid #2f5a35;background:#1d1d23;color:#8fe0a5;cursor:pointer">تم التحويل</button> <button data-wd="'+esc(w.id)+'" data-a="reject" style="font:inherit;font-size:12px;padding:5px 10px;border-radius:9px;border:1px solid #5a2b2b;background:#1d1d23;color:#ff9b9b;cursor:pointer">رفض</button>'):'';
-    return '<div style="border-top:1px solid #24242b;padding:8px 0"><div style="font-size:14px"><b style="color:#f5c542">'+esc(w.amount)+' جنيه</b> · '+esc(w.accname||"")+'</div><div style="font-size:12px;color:#b9b9c4;direction:ltr;text-align:left">'+esc(w.phone||"")+'</div><div style="font-size:11px;color:#8a8a96">'+esc(w.name||"")+' · '+esc(w.when||"")+'</div><div style="margin-top:6px;display:flex;gap:8px;align-items:center">'+st+btns+'</div></div>';
+    return '<div style="border-top:1px solid #24242b;padding:8px 0"><div style="font-size:14px"><b style="color:#f5c542">'+esc(w.amount)+' جنيه</b> · '+esc(w.accname||"")+'</div><div style="font-size:12px;color:#b9b9c4;direction:ltr;text-align:left">'+esc(w.phone||"")+'</div><div style="font-size:11px;color:#8a8a96">'+esc(w.name||"")+' · '+esc(wtime(w))+'</div><div style="margin-top:6px;display:flex;gap:8px;align-items:center">'+st+btns+'</div></div>';
   }).join("");
 }
 $("wd_list").onclick=async e=>{
@@ -2447,9 +2452,6 @@ class handler(BaseHTTPRequestHandler):
             link = {"u": u} if u else None
         if not link:
             return self._out(404, page_msg("اللينك ده مش موجود", "يمكن اللينك اتكتب غلط، أو صاحبه مسحه."))
-        if _blocked_reason == "vpn":
-            return self._out(403, page_msg("اللينك مش متاح من الشبكة دي",
-                                          "يبدو إنك داخل من VPN أو بروكسي أو شبكة استضافة. اقفل الـVPN وجرب تاني."))
         target = clean_url(link.get("u"))
         if not target:
             return self._out(404, page_msg("اللينك ده مش موجود", "يمكن اللينك اتكتب غلط، أو صاحبه مسحه."))
@@ -3238,7 +3240,8 @@ class handler(BaseHTTPRequestHandler):
             for w in _wd_all():
                 items.append({"id": w.get("id"), "amount": w.get("amount"), "status": w.get("status"),
                               "phone": w.get("phone"), "accname": w.get("accname"),
-                              "name": w.get("name"), "when": time.strftime("%Y-%m-%d %H:%M", time.localtime(num(w.get("t"), 0)))})
+                              "name": w.get("name"), "t": num(w.get("t"), 0),
+                              "when": time.strftime("%Y-%m-%d %H:%M", time.localtime(num(w.get("t"), 0)))})
             items.sort(key=lambda x: (0 if x["status"] == "pending" else 1, x["when"]), reverse=False)
             return self._json({"ok": True, "items": items, "cpm": m["cpm"], "minwd": m["minwd"]})
 
