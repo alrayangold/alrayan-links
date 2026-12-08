@@ -1555,13 +1555,60 @@ def _is_private_ip(ip):
                            "172.2", "172.30.", "172.31.", "::1", "169.254.")) or ip in ("", "x"))
 
 
+
+VCHUNK_KV = 30000
+
+
+def _vpn_raw_get():
+    """Read the stored list from the KV chunks (D1), falling back to the blob store."""
+    try:
+        r = kv(["GET", VPN_PREFIX + ".kn"])
+        n = 0
+        if r:
+            try:
+                n = int(r[0].get("result") or 0)
+            except Exception:
+                n = 0
+        if n > 0:
+            parts = []
+            for i in range(0, n, 5):
+                cmds = [["GET", VPN_PREFIX + ".k%d" % j] for j in range(i, min(i + 5, n))]
+                rr = kv(*cmds) or []
+                for x in rr:
+                    parts.append((x or {}).get("result") or "")
+            b = "".join(parts)
+            if b:
+                return base64.b64decode(b)
+    except Exception:
+        pass
+    raw, _ct = _blob_fetch(VPN_PREFIX)
+    return raw
+
+
+def _vpn_raw_put(blob):
+    """Store the gzipped list in the KV store as base64 chunks."""
+    b = base64.b64encode(blob).decode()
+    n = max(1, (len(b) + VCHUNK_KV - 1) // VCHUNK_KV)
+    ok = 0
+    for i in range(0, n, 5):
+        cmds = [["SET", VPN_PREFIX + ".k%d" % j, b[j * VCHUNK_KV:(j + 1) * VCHUNK_KV]]
+                for j in range(i, min(i + 5, n))]
+        rr = kv(*cmds)
+        if rr:
+            ok += len(cmds)
+    if ok < n:
+        raise Exception("kv store failed")
+    kv(["SET", VPN_PREFIX + ".kn", str(n)])
+    return n
+
+
 def _vpn_load(force=False):
     """Load the local VPN/datacenter ranges from the project store into memory."""
     now = time.time()
     if not force and _VPN["starts"] is not None and now - _VPN["ts"] < VPN_TTL:
         return True
     try:
-        raw, _ct = _blob_fetch(VPN_PREFIX)
+        raw = _vpn_raw_get()
         if not raw:
             _VPN["err"] = "no-list"
             return _VPN["starts"] is not None
@@ -1640,7 +1687,10 @@ def _vpn_update():
             merged.append([a, b])
     txt = "\n".join("%d %d" % (a, b) for a, b in merged)
     blob = gzip.compress(txt.encode(), 9)
-    _blob_put(VPN_PREFIX + ".gz", blob, "application/gzip")
+    try:
+        _vpn_raw_put(blob)
+    except Exception:
+        _blob_put(VPN_PREFIX + ".gz", blob, "application/gzip")
     _VPN["starts"] = None
     _VPN["ends"] = None
     try:
