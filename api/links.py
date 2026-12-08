@@ -1070,6 +1070,19 @@ class handler(BaseHTTPRequestHandler):
         if act == "login":
             return self._json({"ok": True, "storage": has_kv(), "has_pw": pw_check(pw) is not None})
 
+        if act == "diag":
+            info = {}
+            try:
+                u = _blob_base() + "?prefix=" + urllib.parse.quote(BLOB_PATH) + "&limit=1"
+                req = urllib.request.Request(u, headers=_blob_auth())
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    j = json.loads(r.read() or b"{}")
+                b = (j.get("blobs") or [{}])[0]
+                info = {"found": bool(j.get("blobs")), "size": b.get("size"), "uploaded": b.get("uploadedAt")}
+            except Exception as e:
+                info = {"error": str(e)[:150]}
+            return self._json({"ok": True, "state": info, "variant": _BLOB_VARIANT})
+
         if act == "set_pw":
             new = str(body.get("new", ""))
             if len(new) < 6:
