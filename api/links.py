@@ -1016,7 +1016,7 @@ background-image:radial-gradient(circle at 50% -10%,rgba(245,197,66,.16),transpa
 .ad{display:block;text-decoration:none;color:inherit;position:relative;border-color:rgba(245,197,66,.45)}
 .ad .tag{position:absolute;top:10px;left:10px;background:rgba(245,197,66,.15);color:#f5c542;font-size:11px;
 border:1px solid rgba(245,197,66,.5);border-radius:999px;padding:1px 9px}
-.ad img{width:100%;max-height:200px;object-fit:cover;border-radius:12px;display:block;margin-bottom:10px}
+.ad img{width:100%;height:auto;max-height:none;object-fit:contain;border-radius:12px;display:block;margin-bottom:10px;background:#0b0b0d}
 .ad video{width:100%;max-height:220px;border-radius:12px;display:block;margin-bottom:10px;background:#000}
 .ad .advrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .skipbtn{display:inline-block;margin-top:10px;background:#1d1d23;color:#f5c542;border:1px solid #3a3a44;
