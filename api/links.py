@@ -327,6 +327,12 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-sh
     <button class="btn g" id="fx_rep">إصلاح الإعدادات</button>
     <button class="btn g" id="fx_seed" style="margin-top:8px">استرجاع الإعلانات الستة</button>
     <button class="btn g" id="fx_med" style="margin-top:8px">ملفات الإعلانات</button>
+    <div style="margin-top:14px;border-top:1px solid #24242b;padding-top:10px">
+      <label for="pd_ph">مسح ناشر (رقم الموبايل)</label>
+      <input id="pd_ph" inputmode="numeric" autocomplete="off" placeholder="01xxxxxxxxx">
+      <button class="btn g" id="pd_go" style="margin-top:8px">امسح الحساب ولينكاته وطلبات سحبه</button>
+      <p class="msg" id="pd_m" style="white-space:pre-line"></p>
+    </div>
     <p class="msg" id="fx_m" style="white-space:pre-line;direction:ltr;text-align:left"></p>
   </div>
 
@@ -449,6 +455,18 @@ $("fx_seed").onclick=async()=>{
   if(d.error){$("fx_m").className="msg err";$("fx_m").textContent="❌ "+d.error;return;}
   $("fx_m").className="msg ok";$("fx_m").textContent="✅ رجعت الإعلانات ("+d.count+")";
   loadAds();
+};
+$("pd_go").onclick=async()=>{
+  const ph=($("pd_ph").value||"").trim();
+  if(!ph){$("pd_m").className="msg err";$("pd_m").textContent="اكتب رقم الموبايل";return;}
+  if(!confirm("متأكد إنك عايز تمسح حساب الناشر "+ph+" وكل لينكاته وطلبات سحبه؟"))return;
+  $("pd_m").className="msg";$("pd_m").textContent="بمسح…";
+  const d=await api("pub_del",{phone:ph});
+  if(d.error){$("pd_m").className="msg err";$("pd_m").textContent="❌ "+d.error;return;}
+  $("pd_m").className="msg ok";
+  $("pd_m").textContent="✅ اتمسح: "+(d.name||"")+" · "+d.links+" لينك · "+d.wds+" طلب سحب";
+  $("pd_ph").value="";
+  loadMoney();
 };
 $("fx_med").onclick=async()=>{
   const d=await api("media");
@@ -3233,6 +3251,38 @@ class handler(BaseHTTPRequestHandler):
             if re.fullmatch(r"[a-f0-9]{8,32}", sid):
                 _tmp_purge(sid)
             return self._json({"ok": True})
+
+        if act == "pub_del":
+            ph = _clean_phone(body.get("phone"))
+            rec = _pub_by_phone(ph) if ph else None
+            if not rec:
+                return self._json({"error": "مفيش ناشر بالرقم ده"}, 404)
+            pid = str(rec.get("id"))
+            codes = [str(r.get("code")) for r in link_list() if str(r.get("o") or "") == pid]
+            for c in codes:
+                try:
+                    link_del(c)
+                except Exception:
+                    pass
+                try:
+                    kv(["DEL", "vok:" + c], ["DEL", "vrj:" + c])
+                except Exception:
+                    pass
+            gone = []
+            try:
+                gone = [str(w.get("id")) for w in _wd_all() if str(w.get("pub")) == pid]
+                for wid in gone:
+                    kv(["DEL", "wd:" + wid])
+                if gone:
+                    r = kv(["GET", "wdall"])
+                    raw = r[0].get("result") if r else None
+                    ids = json.loads(raw) if raw else []
+                    keep = [x for x in (ids if isinstance(ids, list) else []) if str(x) not in gone]
+                    kv(["SET", "wdall", json.dumps(keep)])
+            except Exception:
+                pass
+            kv(["DEL", "pub:" + pid], ["DEL", "pubph:" + ph])
+            return self._json({"ok": True, "name": rec.get("name", ""), "links": len(codes), "wds": len(gone)})
 
         if act == "wd_list":
             m = cfg_get()
