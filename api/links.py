@@ -456,7 +456,7 @@ async function loadNet(){
   const row=(x,k)=>'<div style="display:flex;align-items:center;gap:8px;border-top:1px solid #24242b;padding:6px 0"><span style="direction:ltr;flex:1;font-size:13px;word-break:break-all">'+esc(x)+'</span><button data-kind="'+k+'" data-v="'+esc(x)+'" style="font:inherit;font-size:12px;padding:5px 10px;border-radius:9px;border:1px solid #5a2b2b;background:#1d1d23;color:#ff9b9b;cursor:pointer">شيل</button></div>';
   let h='<div style="font-size:13px;color:#f5c542;margin:6px 0 2px">مسموح بالدخول</div>';
   h+=((d.ips||[]).map(x=>row(x,"ip")).join("")||'<p class="msg" style="color:#9a9aa5;margin:0">مفيش</p>');
-  if((d.as||[]).length){h+='<div style="font-size:13px;color:#f5c542;margin:8px 0 2px">شبكات مسموحة</div>'+d.as.map(x=>row(x,"as")).join("");}
+  h+='<p class="msg" style="color:#9a9aa5;margin:8px 0 0">السماح بالـIP بس (الـASN مش مستخدم).</p>';
   h+='<div style="font-size:13px;color:#f5c542;margin:10px 0 2px">IPs الإدارة (زياراتهم مش بتتحسب)</div>';
   h+=((d.owner||[]).map(x=>row(x,"owner")).join("")||'<p class="msg" style="color:#9a9aa5;margin:0">مفيش</p>');
   $("net_list").innerHTML=h;
@@ -481,6 +481,7 @@ $("n_add").onclick=async()=>{
 async function loadVpn(){
   let d={};try{d=await api("vpn_status");}catch(e){d={error:"مش عارف أجيب الحالة"};}
   if(d.error){$("vp_txt").className="msg err";$("vp_txt").textContent="❌ "+d.error;return;}
+  if(d.refreshed){$("vp_m").className="msg ok";$("vp_m").textContent="✅ القائمة اتحدثت لوحدها (تحديث أسبوعي)";}
   if(d.ready){
     const age=d.age_min>=0?(d.age_min<60?("من "+d.age_min+" دقيقة"):("من "+Math.round(d.age_min/60)+" ساعة")):"";
     $("vp_txt").className="msg";
@@ -553,20 +554,32 @@ $("a_f").onchange=async e=>{
   }
 };
 async function vidDirect(file){
-  const d=await api("vidtok",{size:file.size,type:file.type||"video/mp4"});
+  const st=await api("vstart",{size:file.size,type:file.type||"video/mp4"});
+  if(st.error)throw new Error(st.error);
+  const CH=st.chunk, N=st.parts;
+  for(let i=0;i<N;i++){
+    const blk=file.slice(i*CH,Math.min((i+1)*CH,file.size));
+    await new Promise((res,rej)=>{
+      const x=new XMLHttpRequest();
+      x.open("POST","/api/links",true);
+      x.setRequestHeader("Content-Type","application/octet-stream");
+      x.setRequestHeader("X-Adm-Pw",PW);
+      x.setRequestHeader("X-Sid",st.sid);
+      x.setRequestHeader("X-Part",String(i));
+      x.upload.onprogress=function(ev){
+        if(ev.lengthComputable){$("a_vm").textContent="بنرفع… "+Math.round(((i*CH)+ev.loaded)*100/file.size)+"%";}
+      };
+      x.onload=function(){
+        if(x.status>=200&&x.status<300){res();return;}
+        let m="";try{m=(JSON.parse(x.responseText)||{}).error||"";}catch(e){}
+        rej(new Error(m||("فشل رفع الجزء "+(i+1)+" ("+x.status+")")));
+      };
+      x.onerror=function(){rej(new Error("الشبكة قطعت الرفع"));};
+      x.send(blk);
+    });
+  }
+  const d=await api("vend",{sid:st.sid,size:file.size,parts:N,ctype:st.ctype});
   if(d.error)throw new Error(d.error);
-  await new Promise((res,rej)=>{
-    const x=new XMLHttpRequest();
-    x.open("PUT",d.base+"/?pathname="+encodeURIComponent(d.pathname),true);
-    x.setRequestHeader("authorization","Bearer "+d.token);
-    x.setRequestHeader("x-api-version","11");
-    x.setRequestHeader("x-content-type",d.ctype);
-    x.setRequestHeader("x-vercel-blob-access","private");
-    x.upload.onprogress=function(ev){if(ev.lengthComputable){$("a_vm").textContent="بنرفع… "+Math.round(ev.loaded*100/ev.total)+"%";}};
-    x.onload=function(){ if(x.status>=200&&x.status<300){res();} else {rej(new Error("فشل الرفع ("+x.status+")"));} };
-    x.onerror=function(){rej(new Error("الشبكة قطعت الرفع"));};
-    x.send(file);
-  });
   return d.url;
 }
 $("a_v").onchange=async e=>{
@@ -1061,6 +1074,23 @@ VPN_SOURCES = (
     "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt",
 )
 _VPN = {"starts": None, "ends": None, "ts": 0.0, "count": 0, "err": ""}
+VCHUNK = 3 * 1024 * 1024
+VPN_REFRESH = 7 * 86400
+
+
+def _tmp_purge(sid=None, older_than=7200):
+    """Delete leftover upload chunks (all of them, or one session)."""
+    try:
+        pref = ("tmp/" + sid + "/") if sid else "tmp/"
+        cutoff = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - older_than))
+        for b in _blob_list(pref, 500):
+            p = str(b.get("pathname") or "")
+            if not p.startswith("tmp/"):
+                continue
+            if sid or str(b.get("uploadedAt") or "") < cutoff:
+                _blob_delete(p)
+    except Exception:
+        pass
 
 
 def _is_private_ip(ip):
@@ -1156,6 +1186,10 @@ def _vpn_update():
     _blob_put(VPN_PREFIX + ".gz", blob, "application/gzip")
     _VPN["starts"] = None
     _VPN["ends"] = None
+    try:
+        kv(["SET", "vpn_upd", str(int(time.time()))])
+    except Exception:
+        pass
     ok = _vpn_load(force=True)
     return {"ok": True, "cidrs": len(nets), "ranges": len(merged),
             "kb": int(len(blob) // 1024), "loaded": bool(ok)}
@@ -1819,9 +1853,46 @@ class handler(BaseHTTPRequestHandler):
             return self._json({"error": "مقدرتش أرفع الفيديو، جرب تاني"}, 500)
         return self._json({"ok": True, "url": "/i/" + name})
 
+    def _pw_ok(self, pw):
+        if pw_check(pw):
+            return True
+        adm = os.environ.get("ADMIN_PASSWORD_V2") or os.environ.get("ADMIN_PASSWORD", "")
+        return bool(adm) and hmac.compare_digest(pw.encode(), adm.encode())
+
+    def _upload_part(self):
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+        except Exception:
+            n = 0
+        if n <= 0:
+            return self._json({"error": "الجزء فاضي"}, 400)
+        if n > 4300000:
+            return self._json({"error": "الجزء كبير أوي"}, 413)
+        raw = self.rfile.read(n)
+        if not self._pw_ok(str(self.headers.get("X-Adm-Pw") or "")):
+            return self._json({"error": "كلمة السر غلط"}, 401)
+        sid = str(self.headers.get("X-Sid") or "")
+        if not re.fullmatch(r"[a-f0-9]{8,32}", sid):
+            return self._json({"error": "جلسة غير صالحة"}, 400)
+        try:
+            idx = int(str(self.headers.get("X-Part") or ""))
+        except Exception:
+            return self._json({"error": "رقم جزء غلط"}, 400)
+        if idx < 0 or idx > 39:
+            return self._json({"error": "رقم جزء غلط"}, 400)
+        if len(raw) != n:
+            return self._json({"error": "الجزء مش كامل"}, 400)
+        try:
+            _blob_put("tmp/%s/%04d.bin" % (sid, idx), raw, "application/octet-stream")
+        except Exception:
+            return self._json({"error": "مقدرتش أرفع الجزء، جرب تاني"}, 500)
+        return self._json({"ok": True, "n": idx})
+
     def do_POST(self):
         _store_begin()
         ctype0 = (self.headers.get("Content-Type") or "").lower()
+        if ctype0.startswith("application/octet-stream"):
+            return self._upload_part()
         if ctype0.startswith("video/"):
             return self._upload_video(ctype0)
         try:
@@ -2283,10 +2354,26 @@ class handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "owner": lst})
 
         if act == "vpn_status":
+            refreshed = False
+            try:
+                r = kv(["GET", "vpn_upd"])
+                last = num(r[0].get("result") if r else 0)
+                if (not last or time.time() - last > VPN_REFRESH) and has_blob():
+                    d = _vpn_update()
+                    refreshed = bool(d.get("ok"))
+            except Exception:
+                pass
             ok = _vpn_load()
+            age = -1
+            try:
+                r = kv(["GET", "vpn_upd"])
+                last = num(r[0].get("result") if r else 0)
+                if last:
+                    age = int((time.time() - last) // 60)
+            except Exception:
+                pass
             return self._json({"ok": True, "ready": bool(ok), "ranges": _VPN["count"],
-                               "err": _VPN["err"],
-                               "age_min": int((time.time() - _VPN["ts"]) // 60) if _VPN["ts"] else -1})
+                               "err": _VPN["err"], "refreshed": refreshed, "age_min": age})
 
         if act == "vpn_update":
             if not has_blob():
@@ -2303,6 +2390,59 @@ class handler(BaseHTTPRequestHandler):
             ok, err = _blob_delete2(n)
             if not ok:
                 return self._json({"error": "مقدرتش أمسح الملف: " + err}, 500)
+            return self._json({"ok": True})
+
+        if act == "vstart":
+            if not has_blob():
+                return self._json({"error": "التخزين مش متظبط"}, 503)
+            size = num(body.get("size"), 0)
+            if size <= 0:
+                return self._json({"error": "ملف غير صالح"}, 400)
+            if size > VID_MAX:
+                return self._json({"error": "الفيديو أكبر من ٥٠ ميجا. ارفعه على يوتيوب (غير مدرج) وحط اللينك هنا."}, 413)
+            ct = str(body.get("type") or "video/mp4").lower().split(";")[0].strip()
+            if ct not in ("video/mp4", "video/webm", "video/quicktime"):
+                ct = "video/mp4"
+            _tmp_purge()
+            sid = secrets.token_hex(8)
+            return self._json({"ok": True, "sid": sid, "chunk": VCHUNK,
+                               "parts": (size + VCHUNK - 1) // VCHUNK, "ctype": ct})
+
+        if act == "vend":
+            if not has_blob():
+                return self._json({"error": "التخزين مش متظبط"}, 503)
+            sid = str(body.get("sid") or "")
+            if not re.fullmatch(r"[a-f0-9]{8,32}", sid):
+                return self._json({"error": "جلسة غير صالحة"}, 400)
+            size = num(body.get("size"), 0)
+            parts = int(num(body.get("parts"), 0))
+            if parts < 1 or parts > 40:
+                return self._json({"error": "عدد الأجزاء غلط"}, 400)
+            ct = str(body.get("ctype") or "video/mp4")
+            if ct not in ("video/mp4", "video/webm", "video/quicktime"):
+                ct = "video/mp4"
+            ext = "webm" if ct == "video/webm" else "mp4"
+            buf = []
+            for i in range(parts):
+                raw, _c = _blob_fetch("tmp/%s/%04d.bin" % (sid, i))
+                if not raw:
+                    return self._json({"error": "جزء ناقص (%d)، ارفع الفيديو تاني" % (i + 1)}, 400)
+                buf.append(raw)
+            data = b"".join(buf)
+            if size and len(data) != size:
+                return self._json({"error": "حجم الفيديو مش مظبوط، جرب تاني"}, 400)
+            name = "ads/%s.%s" % (secrets.token_hex(8), ext)
+            try:
+                _blob_put(name, data, ct)
+            except Exception:
+                return self._json({"error": "مقدرتش أحفظ الفيديو، جرب تاني"}, 500)
+            _tmp_purge(sid)
+            return self._json({"ok": True, "url": "/i/" + name})
+
+        if act == "vabort":
+            sid = str(body.get("sid") or "")
+            if re.fullmatch(r"[a-f0-9]{8,32}", sid):
+                _tmp_purge(sid)
             return self._json({"ok": True})
 
         if act == "list":
