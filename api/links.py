@@ -243,7 +243,6 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-sh
       <textarea id="a_x" maxlength="300" placeholder="سطر أو سطرين عن الإعلان"></textarea>
       <label for="a_i">رابط الصورة (https) أو ارفع صورة من الموبايل</label>
       <input id="a_i" dir="ltr" style="text-align:left" placeholder="https://...">
-      <input type="file" id="a_f" accept="image/*" style="margin-top:8px">
       <label for="a_l">لينك الإعلان</label>
       <input id="a_l" dir="ltr" style="text-align:left" placeholder="https://...">
       <label for="a_p">رقم تليفون (اختياري)</label>
@@ -251,6 +250,9 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-sh
       <label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" id="a_on" checked style="width:20px;height:20px"> الإعلان شغال</label>
       <label for="a_f">صورة الإعلان من الموبايل (كاميرا أو معرض)</label>
       <input id="a_f" type="file" accept="image/*">
+      <label for="a_v">فيديو الإعلان (اختياري، أقصى ٤ ميجا)</label>
+      <input id="a_v" type="file" accept="video/mp4,video/webm,video/*">
+      <p class="msg" id="a_vm" style="color:#9a9aa5;margin:6px 0 0">لو رفعت فيديو، هيظهر مكان الصورة في الصفحة البينية وبيشتغل تلقائي من غير صوت، ومعه زرار تخطي.</p>
       <p class="msg" id="a_fm" style="color:#9a9aa5;margin:6px 0 0">الصورة بتتصغّر تلقائي قبل الرفع.</p>
       <div class="preview" id="prev"></div>
       <button class="btn" id="a_save">💾 حفظ الإعلان</button>
@@ -289,7 +291,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-sh
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ORIGIN="https://alrayan-links.vercel.app";
-let PW="", ADIMG="", ADS=[], CFG={per_link:1};
+let PW="", ADIMG="", ADVID="", ADS=[], CFG={per_link:1};
 const short=c=>ORIGIN+"/l/"+c;
 async function api(action,extra){
   const body=Object.assign({action:action,password:PW},extra||{});
@@ -299,31 +301,21 @@ async function api(action,extra){
 function prev(){
   const img=ADIMG||$("a_i").value.trim();
   let h="";
-  if(img)h+='<img src="'+esc(img)+'" alt="">';
+  if(ADVID)h+='<video src="'+esc(ADVID)+'" muted playsinline autoplay loop style="width:100%;border-radius:12px;margin-bottom:10px;background:#000"></video>';
+  else if(img)h+='<img src="'+esc(img)+'" alt="">';
   if($("a_t").value.trim())h+="<b>"+esc($("a_t").value.trim())+"</b>";
   if($("a_x").value.trim())h+="<p>"+esc($("a_x").value.trim())+"</p>";
   $("prev").innerHTML=h||'<p style="color:#8a8a96;margin:0">معاينة الإعلان</p>';
 }
 ["a_t","a_x","a_i"].forEach(id=>$(id).addEventListener("input",prev));
-$("a_f").onchange=()=>{
-  const f=$("a_f").files[0];if(!f)return;
-  const im=new Image();
-  im.onload=()=>{
-    const c=document.createElement("canvas");
-    const k=Math.min(1,700/Math.max(im.width,im.height));
-    c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
-    c.getContext("2d").drawImage(im,0,0,c.width,c.height);
-    ADIMG=c.toDataURL("image/jpeg",.72);
-    $("a_m").className="msg ok";$("a_m").textContent="الصورة جاهزة للحفظ";prev();
-  };
-  im.src=URL.createObjectURL(f);
-};
 function openEditor(a){
   a=a||{};
   $("a_id").value=a.id||"";
   $("a_t").value=a.title||"";$("a_x").value=a.text||"";
   $("a_i").value=(a.img&&a.img.startsWith("http"))?a.img:"";
   ADIMG=(a.img&&a.img.startsWith("data:"))?a.img:"";
+  ADVID=a.video||""; $("a_v").value="";
+  $("a_vm").className="msg";$("a_vm").textContent=a.video?("✅ فيه فيديو محفوظ"):"لو رفعت فيديو، هيظهر مكان الصورة في الصفحة البينية وبيشتغل تلقائي من غير صوت، ومعه زرار تخطي.";
   $("a_l").value=a.link||"";$("a_p").value=a.phone||"";
   $("a_on").checked=a.on!==false;
   $("a_m").textContent="";
@@ -362,7 +354,7 @@ $("newad").onclick=()=>openEditor(null);
 $("a_cancel").onclick=()=>{$("editor").classList.add("hide");$("a_m").textContent="";};
 $("a_save").onclick=async()=>{
   $("a_save").disabled=true;$("a_save").innerHTML='<i class="spin"></i> بحفظ…';$("a_m").textContent="";
-  const d=await api("save_ad",{ad:{id:$("a_id").value,title:$("a_t").value,text:$("a_x").value,img:ADIMG||$("a_i").value.trim(),link:$("a_l").value.trim(),phone:$("a_p").value.trim(),on:$("a_on").checked}});
+  const d=await api("save_ad",{ad:{id:$("a_id").value,title:$("a_t").value,text:$("a_x").value,img:ADIMG||$("a_i").value.trim(),video:ADVID,link:$("a_l").value.trim(),phone:$("a_p").value.trim(),on:$("a_on").checked}});
   $("a_save").disabled=false;$("a_save").textContent="💾 حفظ الإعلان";
   if(d.error){$("a_m").className="msg err";$("a_m").textContent="❌ "+d.error;return;}
   $("a_m").className="msg ok";$("a_m").textContent="✅ الإعلان اتحفظ";
@@ -409,6 +401,25 @@ $("a_f").onchange=async e=>{
     $("a_fm").className="msg ok"; $("a_fm").textContent="✅ الصورة اترفعت";
   }catch(err){
     $("a_fm").className="msg err"; $("a_fm").textContent="❌ مقدرتش أرفع الصورة، جرب تاني";
+  }
+};
+$("a_v").onchange=async e=>{
+  const f=e.target.files&&e.target.files[0]; if(!f) return;
+  const MAX=4*1024*1024;
+  if(f.size>MAX){
+    $("a_vm").className="msg err";
+    $("a_vm").textContent="❌ الفيديو "+((f.size/1048576).toFixed(1))+" ميجا، والأقصى ٤ ميجا. جرب فيديو أقصر.";
+    e.target.value=""; return;
+  }
+  $("a_vm").className="msg"; $("a_vm").textContent="بنرفع الفيديو…";
+  try{
+    const r=await fetch("/api/links",{method:"POST",headers:{"Content-Type":f.type||"video/mp4","X-Adm-Pw":PW},body:f});
+    const d=await r.json();
+    if(d.error){$("a_vm").className="msg err"; $("a_vm").textContent="❌ "+d.error; return;}
+    ADVID=d.url; prev();
+    $("a_vm").className="msg ok"; $("a_vm").textContent="✅ الفيديو اترفع";
+  }catch(err){
+    $("a_vm").className="msg err"; $("a_vm").textContent="❌ مقدرتش أرفع الفيديو، جرب تاني";
   }
 };
 $("p_save").onclick=async()=>{
@@ -994,6 +1005,9 @@ background-image:radial-gradient(circle at 50% -10%,rgba(245,197,66,.16),transpa
 border:1px solid rgba(245,197,66,.5);border-radius:999px;padding:1px 9px}
 .ad img{width:100%;max-height:200px;object-fit:cover;border-radius:12px;display:block;margin-bottom:10px}
 .ad video{width:100%;max-height:220px;border-radius:12px;display:block;margin-bottom:10px;background:#000}
+.ad .advrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.skipbtn{display:inline-block;margin-top:10px;background:#1d1d23;color:#f5c542;border:1px solid #3a3a44;
+font-weight:700;padding:9px 16px;border-radius:11px;font-size:14px;text-decoration:none}
 .ad b{display:block;font-size:17px;color:#fff;margin:2px 0 4px}
 .ad p{margin:0;color:#bdbdc6;font-size:14px}
 .adbtn{display:inline-block;margin-top:10px;background:linear-gradient(135deg,#f5c542,#d9a520);color:#171410;
@@ -1015,26 +1029,40 @@ h1{font-size:22px;margin:6px 0 4px;color:#fff}
 """
 
 
-def ad_html(ad):
+def ad_html(ad, target=None):
     img = str(ad.get("img") or "").strip()
     video = str(ad.get("video") or "").strip()
     link = str(ad.get("link") or "").strip()
     phone = str(ad.get("phone") or "").strip()
     title = str(ad.get("title") or "").strip()
     text = str(ad.get("text") or "").strip()
+    ok_img = img.startswith(("http://", "https://", "data:image/", "/i/"))
+    has_video = video.startswith(("http://", "https://", "/i/")) and bool(
+        re.search(r"\.(mp4|webm)(\?|$)", video.lower()))
     inner = '<span class="tag">إعلان</span>'
-    if img.startswith(("http://", "https://", "data:image/", "/i/")):
+    if has_video:
+        poster = ' poster="%s"' % html.escape(img, quote=True) if ok_img else ""
+        inner += ('<video src="%s"%s autoplay muted playsinline loop preload="auto" '
+                  'disablepictureinpicture></video>') % (html.escape(video, quote=True), poster)
+    elif ok_img:
         inner += '<img src="%s" alt="">' % html.escape(img, quote=True)
-    elif video.lower().startswith("http") and ".mp4" in video.lower():
-        inner += '<video src="%s" controls muted playsinline preload="metadata"></video>' % html.escape(video, quote=True)
     if title:
         inner += "<b>%s</b>" % html.escape(title)
     if text:
         inner += "<p>%s</p>" % html.escape(text)
+    adbtn = ""
     if link.startswith(("http://", "https://")):
-        inner += '<span class="adbtn">زيارة الإعلان ←</span>'
-        wrap = '<a class="card ad" href="%s" target="_blank" rel="noopener noreferrer">%s</a>' % (
-            html.escape(link, quote=True), inner)
+        adbtn = '<a class="adbtn" href="%s" target="_blank" rel="noopener noreferrer">زيارة الإعلان ←</a>' % html.escape(
+            link, quote=True)
+    if has_video:
+        skip = ""
+        if target:
+            skip = '<a class="skipbtn" href="%s">تخطي الإعلان ←</a>' % html.escape(target, quote=True)
+        inner += '<div class="advrow">%s%s</div>' % (adbtn, skip)
+        wrap = '<div class="card ad">%s</div>' % inner
+    elif link.startswith(("http://", "https://")):
+        wrap = '<a class="card ad" href="%s" target="_blank" rel="noopener noreferrer">%s%s</a>' % (
+            html.escape(link, quote=True), inner, adbtn)
     else:
         wrap = '<div class="card ad">%s</div>' % inner
     if re.fullmatch(r"\+?[0-9][0-9\s\-]{6,19}", phone):
@@ -1045,7 +1073,7 @@ def ad_html(ad):
 
 def page_go(target, ads):
     h = host_of(target)
-    body = "".join(ad_html(a) for a in ads)
+    body = "".join(ad_html(a, target) for a in ads)
     return """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b0b0d"><meta name="robots" content="noindex">
@@ -1119,7 +1147,7 @@ class handler(BaseHTTPRequestHandler):
             return self._out(200, ADMIN_HTML)
         if path.startswith("/i/"):
             name = path[3:]
-            if re.match(r"^ads/[a-f0-9]{6,32}\.(jpg|png)$", name) and has_blob():
+            if re.match(r"^ads/[a-f0-9]{6,32}\.(jpg|png|mp4|webm)$", name) and has_blob():
                 data, ctype = _blob_fetch(name)
                 if data:
                     b = data
@@ -1160,8 +1188,38 @@ class handler(BaseHTTPRequestHandler):
             return self._out(404, page_msg("اللينك ده مش موجود", "يمكن اللينك اتكتب غلط، أو صاحبه مسحه."))
         self._out(200, page_go(target, ads_for_link(link)))
 
+    def _upload_video(self, ctype):
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+        except Exception:
+            n = 0
+        if n <= 0:
+            return self._json({"error": "مفيش فيديو"}, 400)
+        if n > 4300000:
+            return self._json({"error": "الفيديو كبير أوي، أقصى حجم ٤ ميجا"}, 413)
+        pw = str(self.headers.get("X-Adm-Pw") or "")
+        adm = os.environ.get("ADMIN_PASSWORD_V2") or os.environ.get("ADMIN_PASSWORD", "")
+        ok = pw_check(pw)
+        if ok is None:
+            ok = bool(adm) and hmac.compare_digest(pw.encode(), adm.encode())
+        if not ok:
+            return self._json({"error": "كلمة السر غلط"}, 401)
+        raw = self.rfile.read(n)
+        if not raw:
+            return self._json({"error": "مفيش فيديو"}, 400)
+        ext = "webm" if "webm" in ctype else "mp4"
+        name = "ads/%s.%s" % (secrets.token_hex(6), ext)
+        try:
+            _blob_put(name, raw, "video/" + ext)
+        except Exception:
+            return self._json({"error": "مقدرتش أرفع الفيديو، جرب تاني"}, 500)
+        return self._json({"ok": True, "url": "/i/" + name})
+
     def do_POST(self):
         _store_begin()
+        ctype0 = (self.headers.get("Content-Type") or "").lower()
+        if ctype0.startswith("video/"):
+            return self._upload_video(ctype0)
         try:
             n = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 900000 else {}
@@ -1303,7 +1361,8 @@ class handler(BaseHTTPRequestHandler):
                 "text": str(a.get("text", ""))[:300],
                 "img": str(a.get("img", ""))[:400000],
                 "link": str(a.get("link", ""))[:400],
-                "video": str(a.get("video", ""))[:400],
+                "video": str(a.get("video", ""))[:400] if str(a.get("video", "")).startswith(
+                    ("http://", "https://", "/i/")) else "",
                 "phone": str(a.get("phone", ""))[:30],
                 "on": bool(a.get("on", True)),
             }
