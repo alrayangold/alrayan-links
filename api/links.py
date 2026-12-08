@@ -351,7 +351,7 @@ function openEditor(a){
   $("a_id").value=a.id||"";
   $("a_t").value=a.title||"";$("a_x").value=a.text||"";
   $("a_i").value=(a.img&&a.img.startsWith("http"))?a.img:"";
-  ADIMG=(a.img&&a.img.startsWith("data:"))?a.img:"";
+  ADIMG=(a.img&&(a.img.startsWith("data:")||a.img.startsWith("/i/")))?a.img:"";
   ADVID=a.video||""; $("a_v").value="";
   $("a_vm").className="msg";$("a_vm").textContent=a.video?("✅ فيه فيديو محفوظ"):"لو رفعت فيديو، هيظهر مكان الصورة في الصفحة البينية وبيشتغل تلقائي من غير صوت، ومعه زرار تخطي.";
   $("a_l").value=a.link||"";$("a_p").value=a.phone||"";
