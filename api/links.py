@@ -6,6 +6,7 @@ import secrets
 import time
 import zlib
 import hmac
+import hashlib
 import html
 import urllib.request
 import urllib.parse
@@ -15,7 +16,7 @@ CODE_RE = re.compile(r"^[A-Za-z0-9_-]{3,40}$")
 GET_RE = re.compile(r"^[A-Za-z0-9_-]{3,1400}$")
 MAX_URL = 2000
 WAIT = 5
-MAX_ADS = 5
+MAX_ADS = 20
 RESERVED = {
     "admin", "api", "links", "l", "index", "assets", "static", "favicon.ico",
     "robots.txt", "manifest.json", "sw.js", "new", "www", "health", "about",
@@ -84,14 +85,6 @@ footer a{color:#8a8a96;text-decoration:none;margin:0 6px}
   <input id="u" inputmode="url" dir="ltr" style="text-align:left" placeholder="https://example.com/page">
   <label for="n">اسم اللينك (اختياري)</label>
   <div class="pfx"><span>alrayan-links.vercel.app/l/</span><input id="n" dir="ltr" style="text-align:left" placeholder="اسم من اختيارك"></div>
-  <label for="ac">الإعلانات قبل التحويل</label>
-  <select id="ac">
-    <option value="">زي الافتراضي</option>
-    <option value="0">من غير إعلانات</option>
-    <option value="1">إعلان واحد</option>
-    <option value="2">إعلانين</option>
-    <option value="3">تلات إعلانات</option>
-  </select>
   <button class="btn" id="mk">اعمل اللينك</button>
   <p class="msg" id="m"></p>
 </div>
@@ -144,7 +137,7 @@ async function make(){
   $("mk").disabled=true;$("mk").innerHTML='<i class="spin"></i> بعمل اللينك…';$("m").textContent="";
   let d={};
   try{
-    const r=await fetch("/api/links",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"create",url:u,name:$("n").value.trim(),ads:$("ac").value})});
+    const r=await fetch("/api/links",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"create",url:u,name:$("n").value.trim()})});
     d=await r.json();
   }catch(e){d={error:"مش عارف أوصل للسيرفر، جرب تاني"};}
   $("mk").disabled=false;$("mk").textContent="اعمل اللينك";
@@ -154,7 +147,7 @@ async function make(){
   $("rl").textContent=s;$("rl").href=s;$("rt").textContent="بيتحول إلى: "+d.u;
   $("m").className="msg ok";$("m").textContent="✅ اللينك جاهز";
   const a=mine();a.unshift({c:d.code,u:d.u,t:Date.now()});saveMine(a);draw();
-  $("u").value="";$("n").value="";$("ac").value="";
+  $("u").value="";$("n").value="";
   $("res").scrollIntoView({behavior:"smooth",block:"center"});
 }
 $("mk").onclick=make;
@@ -256,6 +249,9 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-sh
       <label for="a_p">رقم تليفون (اختياري)</label>
       <input id="a_p" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx">
       <label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" id="a_on" checked style="width:20px;height:20px"> الإعلان شغال</label>
+      <label for="a_f">صورة الإعلان من الموبايل (كاميرا أو معرض)</label>
+      <input id="a_f" type="file" accept="image/*">
+      <p class="msg" id="a_fm" style="color:#9a9aa5;margin:6px 0 0">الصورة بتتصغّر تلقائي قبل الرفع.</p>
       <div class="preview" id="prev"></div>
       <button class="btn" id="a_save">💾 حفظ الإعلان</button>
       <button class="btn g" id="a_cancel">إلغاء</button>
@@ -265,16 +261,21 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-sh
 
   <div class="card">
     <h2>⚙️ الإعدادات</h2>
-    <label for="c_n">عدد الإعلانات الافتراضي في كل لينك</label>
-    <select id="c_n">
-      <option value="0">من غير إعلانات</option>
-      <option value="1">إعلان واحد</option>
-      <option value="2">إعلانين</option>
-      <option value="3">تلات إعلانات</option>
-    </select>
+    <label for="c_n">عدد الإعلانات الافتراضي في كل لينك (0 = من غير إعلانات)</label>
+    <input id="c_n" type="number" inputmode="numeric" min="0" max="20" step="1" value="1">
     <button class="btn g" id="c_save" style="margin-top:10px">حفظ الإعداد</button>
     <p class="msg" id="c_m"></p>
     <p class="msg" style="color:#9a9aa5;margin-top:8px">تقدر تغيّر العدد لكل لينك لوحده من قائمة الروابط تحت.</p>
+  </div>
+
+  <div class="card">
+    <h2>🔑 كلمة السر</h2>
+    <label for="p_old">كلمة السر الحالية</label>
+    <input id="p_old" type="password" autocomplete="current-password" placeholder="كلمة السر الحالية">
+    <label for="p_new">كلمة السر الجديدة</label>
+    <input id="p_new" type="password" autocomplete="new-password" placeholder="6 حروف على الأقل">
+    <button class="btn g" id="p_save" style="margin-top:10px">حفظ كلمة السر</button>
+    <p class="msg" id="p_m"></p>
   </div>
 
   <div class="card">
@@ -383,6 +384,47 @@ async function login(){
   if(d.storage===false){$("storage").className="badge off";$("storage").textContent="التخزين لسه مش متظبط";}
   loadAds();load();
 }
+function compress(file){
+  return new Promise((res,rej)=>{
+    const img=new Image(); const fr=new FileReader();
+    fr.onload=()=>{img.onload=()=>{
+      const max=1400; let w=img.width,h=img.height;
+      if(w>h&&w>max){h=Math.round(h*max/w);w=max;}
+      else if(h>=w&&h>max){w=Math.round(w*max/h);h=max;}
+      const c=document.createElement("canvas");c.width=w;c.height=h;
+      c.getContext("2d").drawImage(img,0,0,w,h);
+      try{res(c.toDataURL("image/jpeg",0.82));}catch(e){rej(e);}
+    };img.onerror=rej;img.src=fr.result;};
+    fr.onerror=rej;fr.readAsDataURL(file);
+  });
+}
+$("a_f").onchange=async e=>{
+  const f=e.target.files&&e.target.files[0]; if(!f) return;
+  $("a_fm").className="msg"; $("a_fm").textContent="بنصغّر الصورة وبنرفعها…";
+  try{
+    const data=await compress(f);
+    const d=await api("upload",{data:data});
+    if(d.error){$("a_fm").className="msg err";$("a_fm").textContent="❌ "+d.error;return;}
+    ADIMG=d.url; prev();
+    $("a_fm").className="msg ok"; $("a_fm").textContent="✅ الصورة اترفعت";
+  }catch(err){
+    $("a_fm").className="msg err"; $("a_fm").textContent="❌ مقدرتش أرفع الصورة، جرب تاني";
+  }
+};
+$("p_save").onclick=async()=>{
+  const old=$("p_old").value, nw=$("p_new").value;
+  if(nw.length<6){$("p_m").className="msg err";$("p_m").textContent="❌ كلمة السر الجديدة لازم 6 حروف على الأقل";return;}
+  $("p_save").disabled=true; $("p_m").textContent="";
+  let d={};
+  try{
+    const r=await fetch("/api/links",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"set_pw",password:old,"new":nw})});
+    d=await r.json();
+  }catch(e){d={error:"مش عارف أوصل للسيرفر"};}
+  $("p_save").disabled=false;
+  if(d.error){$("p_m").className="msg err";$("p_m").textContent="❌ "+d.error;return;}
+  PW=nw; $("p_old").value=""; $("p_new").value="";
+  $("p_m").className="msg ok"; $("p_m").textContent="✅ كلمة السر اتغيرت";
+};
 function opts(sel){
   const o=[["","زي الافتراضي"],["0","من غير إعلانات"],["1","إعلان واحد"],["2","إعلانين"],["3","تلات إعلانات"]];
   return o.map(([v,t])=>'<option value="'+v+'"'+(String(sel==null?"":sel)===v?" selected":"")+'>'+t+'</option>').join("");
@@ -398,11 +440,11 @@ async function load(){
   $("list").innerHTML=L.map(it=>'<div class="item"><a class="lnk" href="'+esc(short(it.code))+'" target="_blank" rel="noopener">'+esc(short(it.code))+'</a>'+
     '<div class="tgt">'+esc(it.u)+'</div>'+
     '<div class="row2"><span class="n">'+esc(it.c||0)+' زيارة</span>'+
-    '<select data-a="'+esc(it.code)+'">'+opts(it.a)+'</select>'+
+    '<input class="mini" type="number" inputmode="numeric" min="0" max="20" step="1" data-a="'+esc(it.code)+'" value="'+(it.a==null?"":it.a)+'" placeholder="افتراضي">'+
     '<span style="flex:1"></span><button class="del" data-d="'+esc(it.code)+'">حذف</button></div></div>').join("");
 }
 $("list").onchange=async e=>{
-  const s=e.target.closest("select");if(!s||!s.dataset.a)return;
+  const s=e.target.closest("input[data-a]");if(!s)return;
   const d=await api("set_link_ads",{code:s.dataset.a,ads:s.value});
   if(d.error)alert(d.error);
 };
@@ -522,6 +564,62 @@ def _blob_write(doc):
         j = json.loads(r.read() or b"{}")
     if j.get("url"):
         _BLOB["url"] = j["url"]
+
+
+def _blob_put(pathname, body, ctype):
+    req = urllib.request.Request(_blob_base() + "/" + pathname, data=body, method="PUT", headers={
+        "authorization": "Bearer " + blob_token(),
+        "x-api-version": "7",
+        "x-content-type": ctype,
+        "x-add-random-suffix": "false",
+        "x-allow-overwrite": "true",
+    })
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def _blob_delete(pathname):
+    try:
+        req = urllib.request.Request(_blob_base() + "/" + pathname, method="DELETE", headers=_blob_auth())
+        with urllib.request.urlopen(req, timeout=8) as r:
+            r.read()
+        return True
+    except Exception:
+        return False
+
+
+def _blob_fetch(pathname):
+    try:
+        u = _blob_base() + "?prefix=" + urllib.parse.quote(pathname) + "&limit=1"
+        req = urllib.request.Request(u, headers=_blob_auth())
+        with urllib.request.urlopen(req, timeout=8) as r:
+            j = json.loads(r.read() or b"{}")
+        for b in j.get("blobs") or []:
+            if b.get("url"):
+                req2 = urllib.request.Request(b["url"], headers=_blob_auth())
+                with urllib.request.urlopen(req2, timeout=8) as r2:
+                    return r2.read(), (b.get("contentType") or "image/jpeg")
+    except Exception:
+        pass
+    return None, None
+
+
+def pw_hash(pw, salt=None):
+    salt = salt or secrets.token_hex(8)
+    return salt + "$" + hashlib.sha256((salt + ":" + pw).encode()).hexdigest()
+
+
+def pw_check(pw):
+    v = None
+    try:
+        r = kv(["GET", "pw_hash"])
+        v = r[0].get("result") if r else None
+    except Exception:
+        v = None
+    if not v or "$" not in str(v):
+        return None
+    salt, h = str(v).split("$", 1)
+    return hmac.compare_digest(pw_hash(pw, salt).split("$", 1)[1].encode(), h.encode())
 
 
 def _blob_doc():
@@ -831,6 +929,20 @@ class handler(BaseHTTPRequestHandler):
             return self._out(200, INDEX_HTML)
         if path in ("/admin", "/admin.html"):
             return self._out(200, ADMIN_HTML)
+        if path.startswith("/i/"):
+            name = path[3:]
+            if re.match(r"^ads/[a-f0-9]{6,32}\.(jpg|png)$", name) and has_blob():
+                data, ctype = _blob_fetch(name)
+                if data:
+                    b = data
+                    self.send_response(200)
+                    self.send_header("Content-Type", ctype or "image/jpeg")
+                    self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+                    self.send_header("Content-Length", str(len(b)))
+                    self.end_headers()
+                    self.wfile.write(b)
+                    return
+            return self._out(404, page_msg("مفيش حاجة هنا", ""))
         q = urllib.parse.parse_qs(parsed.query)
         page = (q.get("page") or [""])[0].strip()
         if page == "admin":
@@ -880,8 +992,7 @@ class handler(BaseHTTPRequestHandler):
                 return self._json({"error": "الاسم لازم يكون من 3 لـ 40 حرف إنجليزي أو رقم"}, 400)
             if want and want.lower() in RESERVED:
                 return self._json({"error": "الاسم ده محجوز، اختار اسم تاني"}, 409)
-            rawads = str(body.get("ads", "")).strip()
-            a = None if rawads == "" else max(0, min(MAX_ADS, num(rawads, 1)))
+            a = None  # عدد الإعلانات لكل لينك بيتحدد من لوحة الإدارة بس
             if not has_kv():
                 packed = pack(url)
                 if len(packed) > 1200:
@@ -910,21 +1021,54 @@ class handler(BaseHTTPRequestHandler):
 
         pw = str(body.get("password", ""))
         adm = os.environ.get("ADMIN_PASSWORD", "")
-        if not adm:
-            return self._json({"error": "لوحة الإدارة مش متظبطة"}, 503)
+        ok = pw_check(pw)
+        if ok is None:
+            if not adm:
+                return self._json({"error": "لوحة الإدارة مش متظبطة"}, 503)
+            ok = hmac.compare_digest(pw.encode(), adm.encode())
         f = kv(["GET", "al:fail"])
         try:
             if f and num(f[0].get("result")) >= 10:
                 return self._json({"error": "محاولات كتير، استنى ربع ساعة"}, 429)
         except Exception:
             pass
-        if not hmac.compare_digest(pw.encode(), adm.encode()):
+        if not ok:
             kv(["INCR", "al:fail"], ["EXPIRE", "al:fail", "900"])
             return self._json({"error": "كلمة السر غلط"}, 401)
         kv(["DEL", "al:fail"])
 
         if act == "login":
-            return self._json({"ok": True, "storage": has_kv()})
+            return self._json({"ok": True, "storage": has_kv(), "has_pw": pw_check(pw) is not None})
+
+        if act == "set_pw":
+            new = str(body.get("new", ""))
+            if len(new) < 6:
+                return self._json({"error": "كلمة السر الجديدة لازم تكون 6 حروف على الأقل"}, 400)
+            if len(new) > 200:
+                return self._json({"error": "كلمة السر طويلة أوي"}, 400)
+            kv(["SET", "pw_hash", pw_hash(new)])
+            return self._json({"ok": True})
+
+        if act == "upload":
+            if not has_blob():
+                return self._json({"error": "التخزين مش متظبط"}, 503)
+            data = str(body.get("data", ""))
+            if not data.startswith("data:image/"):
+                return self._json({"error": "صورة غير صالحة"}, 400)
+            head, _, b64 = data.partition(",")
+            try:
+                raw = base64.b64decode(b64)
+            except Exception:
+                return self._json({"error": "صورة غير صالحة"}, 400)
+            if len(raw) > 2500000:
+                return self._json({"error": "الصورة كبيرة أوي، جرب صورة أصغر"}, 400)
+            ext = "png" if "png" in head else "jpg"
+            name = "ads/%s.%s" % (secrets.token_hex(6), ext)
+            try:
+                _blob_put(name, raw, "image/" + ("png" if ext == "png" else "jpeg"))
+            except Exception:
+                return self._json({"error": "مقدرتش أرفع الصورة، جرب تاني"}, 500)
+            return self._json({"ok": True, "url": "/i/" + name})
 
         if act == "get_ad":
             return self._json({"ok": True, "ads": ads_all(), "cfg": cfg_get()})
@@ -962,8 +1106,6 @@ class handler(BaseHTTPRequestHandler):
                         break
                 if not found:
                     lst.append(out)
-            if len(lst) > 20:
-                return self._json({"error": "أقصى عدد إعلانات 20"}, 400)
             kv(["SET", "ads", json.dumps(lst, ensure_ascii=False)])
             return self._json({"ok": True, "id": out["id"]})
 
@@ -971,6 +1113,9 @@ class handler(BaseHTTPRequestHandler):
             if not has_kv():
                 return self._json({"error": "التخزين لسه مش متظبط"}, 503)
             aid = str(body.get("id", ""))
+            for x in ads_all():
+                if str(x.get("id")) == aid and str(x.get("img", "")).startswith("/i/ads/"):
+                    _blob_delete(str(x["img"])[3:])
             lst = [x for x in ads_all() if str(x.get("id")) != aid]
             kv(["SET", "ads", json.dumps(lst, ensure_ascii=False)])
             return self._json({"ok": True})
