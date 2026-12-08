@@ -1,0 +1,133 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0b0d">
+<title>الريان لينك | اختصار الروابط</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Cairo,system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#0b0b0d;color:#f2f2f4;line-height:1.85;min-height:100vh;
+background-image:radial-gradient(circle at 50% -10%,rgba(245,197,66,.18),transparent 55%)}
+header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #1f1f25}
+header b{color:#f5c542;font-size:17px}
+header .sp{flex:1}
+header a{color:#b9b9c4;text-decoration:none;font-size:13px;border:1px solid #35353e;padding:6px 12px;border-radius:10px}
+main{max-width:620px;margin:0 auto;padding:26px 16px 40px}
+h1{font-size:27px;line-height:1.4;margin:0 0 6px;color:#fff}
+h1 span{color:#f5c542}
+.sub{color:#9a9aa5;font-size:15px;margin:0 0 18px}
+.card{background:#141418;border:1px solid #2a2a31;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+label{display:block;font-size:13px;color:#b9b9c4;margin:10px 0 4px}
+input{display:block;width:100%;font:inherit;font-size:15px;padding:13px;background:#0e0e12;color:#f2f2f4;border:1px solid #35353e;border-radius:12px}
+input:focus{outline:none;border-color:#f5c542;box-shadow:0 0 0 3px rgba(245,197,66,.15)}
+.btn{display:block;width:100%;margin-top:14px;background:linear-gradient(135deg,#f5c542,#d9a520);color:#171410;font:inherit;font-weight:900;font-size:17px;padding:15px;border:0;border-radius:14px;cursor:pointer;box-shadow:0 6px 18px rgba(245,197,66,.22)}
+.btn:disabled{opacity:.6;cursor:default}
+.btn.g{background:#1d1d23;color:#f5c542;border:1px solid #3a3a44;box-shadow:none;font-weight:700;font-size:14px;padding:11px;margin-top:10px}
+.msg{font-size:14px;margin:10px 0 0;min-height:22px}
+.err{color:#ff8f8f}.ok{color:#8fe0a5}
+.pfx{display:flex;align-items:center;margin-top:4px}
+.pfx span{background:#0e0e12;border:1px solid #35353e;border-left:0;border-radius:0 12px 12px 0;padding:13px 10px;font-size:12px;color:#8a8a96;white-space:nowrap;direction:ltr}
+.pfx input{border-radius:12px 0 0 12px;direction:ltr;text-align:left}
+.res{background:#101418;border:1px solid rgba(245,197,66,.5);display:none}
+.res .lbl{font-size:12px;color:#9a9aa5}
+.res .lnk{display:block;direction:ltr;text-align:left;font-size:16px;color:#f5c542;word-break:break-all;text-decoration:none;margin:4px 0 10px}
+.res .tgt{font-size:12px;color:#8a8a96;word-break:break-all;direction:ltr;text-align:left}
+.row{display:flex;gap:8px}
+.row .btn{margin-top:0;font-size:14px;padding:12px}
+.item{border-top:1px solid #24242b;padding:10px 0;display:flex;gap:10px;align-items:center}
+.item:first-child{border-top:0}
+.item .body{flex:1;min-width:0}
+.item .lnk{display:block;direction:ltr;text-align:left;color:#f5c542;font-size:14px;word-break:break-all;text-decoration:none}
+.item .tgt{font-size:12px;color:#8a8a96;word-break:break-all;direction:ltr;text-align:left}
+.item button{font:inherit;font-size:12px;padding:6px 12px;border-radius:9px;border:1px solid #3a3a44;background:#1d1d23;color:#cfcfd8;cursor:pointer}
+.feats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.feat{background:#101014;border:1px solid #24242b;border-radius:14px;padding:12px;font-size:13px;color:#b9b9c4}
+.feat b{display:block;color:#f5c542;font-size:14px;margin-bottom:2px}
+footer{text-align:center;color:#6d6d78;font-size:12px;padding:16px}
+footer a{color:#8a8a96;text-decoration:none;margin:0 6px}
+.hide{display:none}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(0,0,0,.25);border-top-color:#171410;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-inline-end:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style></head><body>
+<header><b>الريان لينك</b><span class="sp"></span><a href="/admin">الإدارة</a></header>
+<main>
+<h1>اختصر أي لينك في <span>ثانية</span></h1>
+<p class="sub">الصق اللينك، هتاخد لينك قصير تقدر تبعته لأي حد. ولما حد يفتحه بيشوف صفحة سريعة وبعدها بيتحول على اللينك الأصلي.</p>
+
+<div class="card">
+  <label for="u">اللينك الطويل</label>
+  <input id="u" inputmode="url" dir="ltr" style="text-align:left" placeholder="https://example.com/page">
+  <label for="n">اسم اللينك (اختياري)</label>
+  <div class="pfx"><span>alrayan-links.vercel.app/l/</span><input id="n" dir="ltr" style="text-align:left" placeholder="اسم من اختيارك"></div>
+  <button class="btn" id="mk">اعمل اللينك</button>
+  <p class="msg" id="m"></p>
+</div>
+
+<div class="card res" id="res">
+  <div class="lbl">اللينك القصير بتاعك</div>
+  <a class="lnk" id="rl" href="#" target="_blank" rel="noopener"></a>
+  <div class="tgt" id="rt"></div>
+  <div class="row" style="margin-top:12px">
+    <button class="btn" id="cp">📋 نسخ</button>
+    <button class="btn g" id="op">فتح</button>
+  </div>
+</div>
+
+<div class="card hide" id="mine">
+  <b style="color:#fff">آخر اللينكات اللي عملتها</b>
+  <div id="list"></div>
+</div>
+
+<div class="feats">
+  <div class="feat"><b>سريع</b>صفحة خفيفة بتفتح على أي موبايل.</div>
+  <div class="feat"><b>اسم على مزاجك</b>تقدر تختار اسم اللينك بنفسك.</div>
+</div>
+</main>
+<footer><a href="/admin">لوحة الإدارة</a><a href="/">الرئيسية</a></footer>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ORIGIN="https://alrayan-links.vercel.app";
+const KEY="rayanlinks_mine";
+const short=c=>ORIGIN+"/l/"+c;
+function mine(){try{return JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){return []}}
+function saveMine(a){try{localStorage.setItem(KEY,JSON.stringify(a.slice(0,20)))}catch(e){}}
+function draw(){
+  const a=mine();
+  $("mine").classList.toggle("hide",!a.length);
+  $("list").innerHTML=a.map(it=>'<div class="item"><div class="body"><a class="lnk" href="'+esc(short(it.c))+'" target="_blank" rel="noopener">'+esc(short(it.c))+'</a>'+
+    '<div class="tgt">'+esc(it.u)+'</div></div><button data-c="'+esc(it.c)+'">نسخ</button></div>').join("");
+}
+async function copyText(t,btn){
+  try{await navigator.clipboard.writeText(t);}catch(e){
+    const a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();
+    try{document.execCommand("copy");}catch(_){}document.body.removeChild(a);
+  }
+  if(btn){const o=btn.textContent;btn.textContent="✅ اتنسخ";setTimeout(()=>{btn.textContent=o},1500);}
+}
+async function make(){
+  const u=$("u").value.trim();
+  if(!u){$("m").className="msg err";$("m").textContent="اكتب اللينك الأول";return;}
+  $("mk").disabled=true;$("mk").innerHTML='<i class="spin"></i> بعمل اللينك…';$("m").textContent="";
+  let d={};
+  try{
+    const r=await fetch("/api/links",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"create",url:u,name:$("n").value.trim()})});
+    d=await r.json();
+  }catch(e){d={error:"مش عارف أوصل للسيرفر، جرب تاني"};}
+  $("mk").disabled=false;$("mk").textContent="اعمل اللينك";
+  if(d.error){$("m").className="msg err";$("m").textContent="❌ "+d.error;return;}
+  const s=short(d.code);
+  $("res").style.display="block";
+  $("rl").textContent=s;$("rl").href=s;$("rt").textContent="بيتحول إلى: "+d.u;
+  $("m").className="msg ok";$("m").textContent="✅ اللينك جاهز";
+  const a=mine();a.unshift({c:d.code,u:d.u,t:Date.now()});saveMine(a);draw();
+  $("u").value="";$("n").value="";
+  $("res").scrollIntoView({behavior:"smooth",block:"center"});
+}
+$("mk").onclick=make;
+$("u").onkeydown=e=>{if(e.key==="Enter")make();};
+$("cp").onclick=()=>copyText($("rl").textContent,$("cp"));
+$("op").onclick=()=>window.open($("rl").href,"_blank");
+$("list").onclick=e=>{const b=e.target.closest("button");if(b&&b.dataset.c)copyText(short(b.dataset.c),b);};
+draw();
+</script></body></html>
