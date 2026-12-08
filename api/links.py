@@ -570,18 +570,19 @@ _BLOB_VARIANT = {"i": 0, "err": ""}
 
 
 def _blob_headers_v(i, ctype):
-    base = {"authorization": "Bearer " + blob_token(), "x-api-version": "7"}
+    base = {"authorization": "Bearer " + blob_token(), "x-api-version": "7",
+            "x-vercel-blob-access": "private"}
     if i == 0:
         base.update({"x-content-type": ctype, "x-add-random-suffix": "false", "x-allow-overwrite": "true"})
         return base, ""
     if i == 1:
-        base.update({"x-content-type": ctype, "x-add-random-suffix": "0", "x-allow-overwrite": "1"})
-        return base, ""
+        base.update({"x-content-type": ctype, "x-add-random-suffix": "false", "x-allow-overwrite": "true"})
+        return base, "?access=private"
     if i == 2:
-        base.update({"content-type": ctype, "x-add-random-suffix": "false", "x-allow-overwrite": "true"})
+        base.update({"content-type": ctype, "x-add-random-suffix": "0", "x-allow-overwrite": "1"})
         return base, ""
     base.update({"x-content-type": ctype})
-    return base, "?addRandomSuffix=false&allowOverwrite=true"
+    return base, "?access=private&addRandomSuffix=false"
 
 
 def _blob_put(pathname, body, ctype):
