@@ -547,18 +547,24 @@ def _blob_find_url():
     return ""
 
 
+STATE_PREFIX = "lnk/state"
+
+
+def _state_versions():
+    out = []
+    for b in _blob_list(STATE_PREFIX):
+        p = b.get("pathname") or ""
+        if p.startswith(STATE_PREFIX) and p.endswith(".json") and b.get("url"):
+            out.append(b)
+    out.sort(key=lambda b: str(b.get("uploadedAt") or ""), reverse=True)
+    return out
+
+
 def _blob_read():
-    try:
-        u = _blob_find_url()
-        if not u:
-            return {"kv": {}, "hash": {}}
-        req = urllib.request.Request(u, headers=_blob_auth())
-        with urllib.request.urlopen(req, timeout=6) as r:
-            d = json.loads(r.read() or b"{}")
+    for b in _state_versions():
+        d = _blob_json_of(b["url"])
         if isinstance(d, dict) and isinstance(d.get("kv"), dict) and isinstance(d.get("hash"), dict):
             return d
-    except Exception:
-        pass
     return {"kv": {}, "hash": {}}
 
 
@@ -832,9 +838,16 @@ def flush_store():
     if _BLOB["doc"] is None:
         _BLOB["dirty"] = False
         return
+    name = "lnk/state.%d%s.json" % (int(time.time() * 1000), secrets.token_hex(2))
     try:
-        _blob_put(BLOB_PATH, json.dumps(_BLOB["doc"], ensure_ascii=False).encode(), "application/json")
+        _blob_put(name, json.dumps(_BLOB["doc"], ensure_ascii=False).encode(), "application/json")
         _BLOB["dirty"] = False
+        try:
+            for b in _state_versions():
+                if b.get("pathname") != name:
+                    _blob_delete(b["pathname"])
+        except Exception:
+            pass
     except Exception:
         pass
 
@@ -1300,12 +1313,10 @@ class handler(BaseHTTPRequestHandler):
         if act == "diag":
             info = {}
             try:
-                u = _blob_base() + "?prefix=" + urllib.parse.quote(BLOB_PATH) + "&limit=1"
-                req = urllib.request.Request(u, headers=_blob_auth())
-                with urllib.request.urlopen(req, timeout=8) as r:
-                    j = json.loads(r.read() or b"{}")
-                b = (j.get("blobs") or [{}])[0]
-                info = {"found": bool(j.get("blobs")), "size": b.get("size"), "uploaded": b.get("uploadedAt")}
+                vs = _state_versions()
+                b = vs[0] if vs else {}
+                info = {"found": bool(vs), "size": b.get("size"), "uploaded": b.get("uploadedAt"),
+                        "versions": len(vs)}
             except Exception as e:
                 info = {"error": str(e)[:150]}
             return self._json({"ok": True, "state": info, "variant": _BLOB_VARIANT})
