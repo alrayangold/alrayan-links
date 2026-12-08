@@ -1,4 +1,7 @@
 import base64
+import bisect
+import gzip
+import ipaddress
 import json
 import os
 import re
@@ -300,6 +303,14 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-sh
   </div>
 
   <div class="card">
+    <h2>🛡️ حجب الـVPN</h2>
+    <p class="msg" style="color:#9a9aa5;margin:0 0 6px">القائمة محفوظة جوه المشروع، والمطابقة بتحصل على السيرفر من غير أي خدمة برة. حدّثها كل فترة.</p>
+    <p class="msg" id="vp_txt" style="color:#b9b9c4;margin:0">جاري التحميل…</p>
+    <button class="btn g" id="vp_up" style="margin-top:10px">تحديث قائمة الحجب</button>
+    <p class="msg" id="vp_m"></p>
+  </div>
+
+  <div class="card">
     <h2>🛠️ أدوات</h2>
     <p class="msg" style="color:#9a9aa5;margin:0 0 6px">لو الإعلانات أو الإعدادات اختفت فجأة، اضغط إصلاح وهيرجع آخر نسخة سليمة.</p>
     <button class="btn g" id="fx_rep">إصلاح الإعدادات</button>
@@ -426,8 +437,17 @@ $("fx_seed").onclick=async()=>{
 $("fx_med").onclick=async()=>{
   const d=await api("media");
   if(d.error){$("fx_m").className="msg err";$("fx_m").textContent="❌ "+d.error;return;}
+  const F=d.files||[];
   $("fx_m").className="msg";
-  $("fx_m").textContent=((d.files||[]).map(f=>f.n+"  "+Math.round(f.s/1024)+"KB").join("\n"))||"مفيش ملفات";
+  if(!F.length){$("fx_m").textContent="مفيش ملفات";return;}
+  $("fx_m").innerHTML=F.map(f=>'<div style="display:flex;gap:8px;align-items:center;border-top:1px solid #24242b;padding:5px 0"><span style="flex:1;font-size:12px;word-break:break-all">'+esc(f.n)+' · '+Math.round(f.s/1024)+'KB</span><button data-m="'+esc(f.n)+'" style="font:inherit;font-size:12px;padding:4px 9px;border-radius:9px;border:1px solid #5a2b2b;background:#1d1d23;color:#ff9b9b;cursor:pointer">مسح</button></div>').join("");
+};
+$("fx_m").onclick=async e=>{
+  const b=e.target.closest("button[data-m]");if(!b)return;
+  if(!confirm("تمسح الملف ده؟"))return;
+  const d=await api("del_media",{n:b.dataset.m});
+  if(d.error){alert(d.error);return;}
+  $("fx_med").onclick();
 };
 
 async function loadNet(){
@@ -458,6 +478,27 @@ $("n_add").onclick=async()=>{
   $("n_m").className="msg ok";$("n_m").textContent="✅ اتضاف";$("n_ip").value="";loadNet();
 };
 
+async function loadVpn(){
+  let d={};try{d=await api("vpn_status");}catch(e){d={error:"مش عارف أجيب الحالة"};}
+  if(d.error){$("vp_txt").className="msg err";$("vp_txt").textContent="❌ "+d.error;return;}
+  if(d.ready){
+    const age=d.age_min>=0?(d.age_min<60?("من "+d.age_min+" دقيقة"):("من "+Math.round(d.age_min/60)+" ساعة")):"";
+    $("vp_txt").className="msg";
+    $("vp_txt").textContent="شغالة · "+d.ranges+" نطاق محجوب "+(age?("· اتحدثت "+age):"");
+  }else{
+    $("vp_txt").className="msg err";
+    $("vp_txt").textContent="❌ القائمة مش موجودة، والحجب متوقف دلوقتي (الزيارات بتتسجل unverified). اضغط تحديث.";
+  }
+}
+$("vp_up").onclick=async()=>{
+  $("vp_up").disabled=true;$("vp_m").className="msg";$("vp_m").textContent="بننزّل القائمة…";
+  let d={};try{d=await api("vpn_update");}catch(e){d={error:"مش عارف أوصل للسيرفر"};}
+  $("vp_up").disabled=false;
+  if(d.error){$("vp_m").className="msg err";$("vp_m").textContent="❌ "+d.error;loadVpn();return;}
+  $("vp_m").className="msg ok";$("vp_m").textContent="✅ اتحدثت: "+d.ranges+" نطاق من "+d.cidrs+" شبكة";
+  loadVpn();
+};
+
 async function loadStorage(force){
   $("st_txt").textContent="جاري الحساب…";
   let d={};try{d=await api("storage",force?{force:true}:{});}catch(e){d={error:"مش عارف أجيب المساحة"};}
@@ -482,7 +523,7 @@ async function login(){
   if(d.error){PW="";$("le").textContent="❌ "+d.error;return;}
   $("login").classList.add("hide");$("app").classList.remove("hide");
   if(d.storage===false){$("storage").className="badge off";$("storage").textContent="التخزين لسه مش متظبط";}
-  loadAds();load();loadStorage(false);loadNet();
+  loadAds();load();loadStorage(false);loadNet();loadVpn();
 }
 function compress(file){
   return new Promise((res,rej)=>{
@@ -1013,7 +1054,13 @@ def add_owner_ip(ip):
         pass
 
 
-IPF_TTL = 86400
+VPN_PREFIX = "meta/vpnr"
+VPN_TTL = 6 * 3600
+VPN_SOURCES = (
+    "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv4.txt",
+    "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt",
+)
+_VPN = {"starts": None, "ends": None, "ts": 0.0, "count": 0, "err": ""}
 
 
 def _is_private_ip(ip):
@@ -1021,39 +1068,98 @@ def _is_private_ip(ip):
                            "172.2", "172.30.", "172.31.", "::1", "169.254.")) or ip in ("", "x"))
 
 
-def _ip_flags(ip):
-    """Returns (proxy, hosting, ok). Cached per IP for a day."""
-    if _is_private_ip(ip):
-        return False, False, True, ""
-    key = "ipf:" + hashlib.sha256(("f1:" + ip).encode()).hexdigest()[:20]
+def _vpn_load(force=False):
+    """Load the local VPN/datacenter ranges from the project store into memory."""
+    now = time.time()
+    if not force and _VPN["starts"] is not None and now - _VPN["ts"] < VPN_TTL:
+        return True
     try:
-        r = kv(["GET", key])
-        raw = r[0].get("result") if r else None
-        if raw:
-            d = json.loads(raw)
-            if isinstance(d, dict) and num(d.get("ts")) and int(time.time()) - num(d.get("ts")) < IPF_TTL:
-                return bool(d.get("p")), bool(d.get("h")), True, str(d.get("a") or "")
-    except Exception:
-        pass
-    try:
-        u = ("http://ip-api.com/json/%s?fields=status,proxy,hosting,as" % urllib.parse.quote(ip))
-        req = urllib.request.Request(u, headers={"User-Agent": "alrayan-links/1.0"})
-        with urllib.request.urlopen(req, timeout=3) as resp:
-            d = json.loads(resp.read() or b"{}")
-        if isinstance(d, dict) and str(d.get("status")) == "success":
-            p = bool(d.get("proxy"))
-            h = bool(d.get("hosting"))
-            a = str(d.get("as") or "")[:60]
+        raw, _ct = _blob_fetch(VPN_PREFIX)
+        if not raw:
+            _VPN["err"] = "no-list"
+            return _VPN["starts"] is not None
+        txt = gzip.decompress(raw).decode("utf-8", "ignore")
+        starts, ends = [], []
+        for line in txt.splitlines():
+            p = line.split()
+            if len(p) != 2:
+                continue
             try:
-                kv(["SET", key, json.dumps({"p": p, "h": h, "a": a, "ts": int(time.time())})])
+                a, b = int(p[0]), int(p[1])
+            except Exception:
+                continue
+            if b >= a:
+                starts.append(a)
+                ends.append(b)
+        if not starts:
+            _VPN["err"] = "empty"
+            return False
+        pairs = sorted(zip(starts, ends))
+        starts = [p[0] for p in pairs]
+        ends = [p[1] for p in pairs]
+        _VPN.update({"starts": starts, "ends": ends, "ts": now, "count": len(starts), "err": ""})
+        return True
+    except Exception as e:
+        _VPN["err"] = str(e)[:80]
+        return _VPN["starts"] is not None
+
+
+def _vpn_hit(ip):
+    """True/False when the list is known, None when it is unavailable (fail-open)."""
+    if _is_private_ip(ip):
+        return False
+    if not _vpn_load():
+        return None
+    try:
+        n = int(ipaddress.ip_address(ip))
+    except Exception:
+        return False
+    starts = _VPN["starts"]
+    k = bisect.bisect_right(starts, n) - 1
+    return bool(k >= 0 and n <= _VPN["ends"][k])
+
+
+def _vpn_update():
+    """Fetch the public lists, merge them into ranges, store them in the project."""
+    nets = []
+    got = 0
+    for u in VPN_SOURCES:
+        try:
+            req = urllib.request.Request(u, headers={"User-Agent": "alrayan-links/1.0"})
+            with urllib.request.urlopen(req, timeout=25) as r:
+                data = r.read().decode("utf-8", "ignore")
+            got += 1
+        except Exception:
+            continue
+        for line in data.splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "/" not in line:
+                continue
+            try:
+                nets.append(ipaddress.ip_network(line, strict=False))
             except Exception:
                 pass
-            return p, h, True, a
-        if isinstance(d, dict) and str(d.get("status")) == "fail":
-            return False, False, False, ""
-    except Exception:
-        pass
-    return False, False, False
+    if not nets:
+        return {"error": "مش عارف أجيب القائمة، جرّب تاني"}
+    if got < len(VPN_SOURCES):
+        return {"error": "نزلت %d من %d قوائم بس. جرّب تاني" % (got, len(VPN_SOURCES))}
+    rs = sorted((int(n.network_address), int(n.broadcast_address)) for n in nets)
+    merged = []
+    for a, b in rs:
+        if merged and a <= merged[-1][1] + 1:
+            if b > merged[-1][1]:
+                merged[-1][1] = b
+        else:
+            merged.append([a, b])
+    txt = "\n".join("%d %d" % (a, b) for a, b in merged)
+    blob = gzip.compress(txt.encode(), 9)
+    _blob_put(VPN_PREFIX + ".gz", blob, "application/gzip")
+    _VPN["starts"] = None
+    _VPN["ends"] = None
+    ok = _vpn_load(force=True)
+    return {"ok": True, "cidrs": len(nets), "ranges": len(merged),
+            "kb": int(len(blob) // 1024), "loaded": bool(ok)}
+
 
 def _wl_ok(ip, asn):
     try:
@@ -1100,12 +1206,11 @@ def record_visit(handler, code):
         if prev and now - prev < VISIT_WINDOW:
             reason = "dup"
         else:
-            pr, ho, okf, asn = _ip_flags(ip)
-            if okf and (pr or ho) and not _wl_ok(ip, asn):
-                reason = "vpn"
-                asn_tag = asn
-            elif not okf:
+            hit = _vpn_hit(ip)
+            if hit is None:
                 flagged = "unverified"
+            elif hit and not _wl_ok(ip, ""):
+                reason = "vpn"
     counted = reason == ""
     try:
         if counted:
@@ -2176,6 +2281,29 @@ class handler(BaseHTTPRequestHandler):
             lst = [x for x in _owner_ips() if x != ip]
             kv(["SET", "owner_ips", json.dumps(lst)])
             return self._json({"ok": True, "owner": lst})
+
+        if act == "vpn_status":
+            ok = _vpn_load()
+            return self._json({"ok": True, "ready": bool(ok), "ranges": _VPN["count"],
+                               "err": _VPN["err"],
+                               "age_min": int((time.time() - _VPN["ts"]) // 60) if _VPN["ts"] else -1})
+
+        if act == "vpn_update":
+            if not has_blob():
+                return self._json({"error": "التخزين مش متظبط"}, 503)
+            d = _vpn_update()
+            if d.get("error"):
+                return self._json(d, 502)
+            return self._json(d)
+
+        if act == "del_media":
+            n = str(body.get("n") or "").strip()
+            if not re.fullmatch(r"ads/[A-Za-z0-9._-]{1,80}", n):
+                return self._json({"error": "اسم الملف غلط"}, 400)
+            ok, err = _blob_delete2(n)
+            if not ok:
+                return self._json({"error": "مقدرتش أمسح الملف: " + err}, 500)
+            return self._json({"ok": True})
 
         if act == "list":
             items = []
