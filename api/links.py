@@ -290,6 +290,16 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-sh
   </div>
 
   <div class="card">
+    <h2>🌐 الشبكات والزيارات</h2>
+    <p class="msg" style="color:#9a9aa5;margin:0 0 6px">أي زائر داخل بـVPN أو بروكسي أو داتاسنتر بيتحجب. اللي في القائمة دي مسموح له بالدخول.</p>
+    <div id="net_list"><p class="msg" style="color:#9a9aa5">جاري التحميل…</p></div>
+    <label for="n_ip">أضف IP للسماح</label>
+    <input id="n_ip" dir="ltr" style="text-align:left" placeholder="1.2.3.4">
+    <button class="btn g" id="n_add" style="margin-top:8px">سماح للـIP</button>
+    <p class="msg" id="n_m"></p>
+  </div>
+
+  <div class="card">
     <h2>🔑 كلمة السر</h2>
     <label for="p_old">كلمة السر الحالية</label>
     <input id="p_old" type="password" autocomplete="current-password" placeholder="كلمة السر الحالية">
@@ -389,6 +399,34 @@ $("c_save").onclick=async()=>{
   if(d.error){$("c_m").className="msg err";$("c_m").textContent="❌ "+d.error;}
   else{$("c_m").className="msg ok";$("c_m").textContent="✅ الإعداد اتحفظ";}
 };
+async function loadNet(){
+  let d={};try{d=await api("net");}catch(e){d={error:"مش عارف أجيب القائمة"};}
+  if(d.error){$("net_list").innerHTML='<p class="msg err">❌ '+esc(d.error)+'</p>';return;}
+  const row=(x,k)=>'<div style="display:flex;align-items:center;gap:8px;border-top:1px solid #24242b;padding:6px 0"><span style="direction:ltr;flex:1;font-size:13px;word-break:break-all">'+esc(x)+'</span><button data-kind="'+k+'" data-v="'+esc(x)+'" style="font:inherit;font-size:12px;padding:5px 10px;border-radius:9px;border:1px solid #5a2b2b;background:#1d1d23;color:#ff9b9b;cursor:pointer">شيل</button></div>';
+  let h='<div style="font-size:13px;color:#f5c542;margin:6px 0 2px">مسموح بالدخول</div>';
+  h+=((d.ips||[]).map(x=>row(x,"ip")).join("")||'<p class="msg" style="color:#9a9aa5;margin:0">مفيش</p>');
+  if((d.as||[]).length){h+='<div style="font-size:13px;color:#f5c542;margin:8px 0 2px">شبكات مسموحة</div>'+d.as.map(x=>row(x,"as")).join("");}
+  h+='<div style="font-size:13px;color:#f5c542;margin:10px 0 2px">IPs الإدارة (زياراتهم مش بتتحسب)</div>';
+  h+=((d.owner||[]).map(x=>row(x,"owner")).join("")||'<p class="msg" style="color:#9a9aa5;margin:0">مفيش</p>');
+  $("net_list").innerHTML=h;
+}
+$("net_list").onclick=async e=>{
+  const b=e.target.closest("button");if(!b)return;
+  const k=b.dataset.kind,v=b.dataset.v;
+  let d={};
+  if(k==="owner")d=await api("owner_del",{ip:v});
+  else if(k==="as")d=await api("net_del",{as:v});
+  else d=await api("net_del",{ip:v});
+  if(d.error)alert(d.error);else loadNet();
+};
+$("n_add").onclick=async()=>{
+  const v=$("n_ip").value.trim();
+  if(!v){$("n_m").className="msg err";$("n_m").textContent="اكتب IP";return;}
+  const d=await api("net_add",{ip:v});
+  if(d.error){$("n_m").className="msg err";$("n_m").textContent="❌ "+d.error;return;}
+  $("n_m").className="msg ok";$("n_m").textContent="✅ اتضاف";$("n_ip").value="";loadNet();
+};
+
 async function loadStorage(force){
   $("st_txt").textContent="جاري الحساب…";
   let d={};try{d=await api("storage",force?{force:true}:{});}catch(e){d={error:"مش عارف أجيب المساحة"};}
@@ -413,7 +451,7 @@ async function login(){
   if(d.error){PW="";$("le").textContent="❌ "+d.error;return;}
   $("login").classList.add("hide");$("app").classList.remove("hide");
   if(d.storage===false){$("storage").className="badge off";$("storage").textContent="التخزين لسه مش متظبط";}
-  loadAds();load();loadStorage(false);
+  loadAds();load();loadStorage(false);loadNet();
 }
 function compress(file){
   return new Promise((res,rej)=>{
@@ -1303,6 +1341,8 @@ STEP_CSS = """
 .dots i.on{background:#f5c542}
 .ad .yt{position:relative;width:100%;padding-top:56.25%;border-radius:12px;overflow:hidden;background:#000;margin-bottom:10px}
 .ad .yt iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}
+.ad img{max-height:44vh;object-fit:contain;margin-left:auto;margin-right:auto}
+.ad video{max-height:46vh}
 button.btn{width:100%;border:0;font-family:inherit;cursor:pointer;text-align:center}
 button.btn[disabled]{opacity:.45;box-shadow:none;cursor:default}
 .hintline{font-size:12px;color:#8a8a96;text-align:center;margin-top:10px}
@@ -1879,6 +1919,68 @@ class handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "used": used, "count": num(cached.get("count")),
                                "limit": STORE_LIMIT,
                                "pct": round(used * 100.0 / STORE_LIMIT, 1)})
+
+        if act == "net":
+            r = kv(["GET", "wl"])
+            raw = r[0].get("result") if r else None
+            try:
+                wl = json.loads(raw) if raw else {}
+            except Exception:
+                wl = {}
+            if not isinstance(wl, dict):
+                wl = {}
+            return self._json({"ok": True,
+                               "ips": [str(x) for x in (wl.get("ips") or [])],
+                               "as": [str(x) for x in (wl.get("as") or [])],
+                               "owner": _owner_ips()})
+
+        if act == "net_add":
+            ip = str(body.get("ip", "")).strip()
+            asn = str(body.get("as", "")).strip().upper()
+            if not ip and not asn:
+                return self._json({"error": "اكتب IP الأول"}, 400)
+            if ip and not re.fullmatch(r"[0-9a-fA-F:.]{3,45}", ip):
+                return self._json({"error": "شكل الـIP غلط"}, 400)
+            if asn and not re.fullmatch(r"[A-Z0-9]{2,12}", asn):
+                return self._json({"error": "شكل الـASN غلط"}, 400)
+            r = kv(["GET", "wl"])
+            raw = r[0].get("result") if r else None
+            try:
+                wl = json.loads(raw) if raw else {}
+            except Exception:
+                wl = {}
+            if not isinstance(wl, dict):
+                wl = {}
+            ips = [str(x) for x in (wl.get("ips") or [])]
+            asl = [str(x) for x in (wl.get("as") or [])]
+            if ip and ip not in ips:
+                ips.append(ip)
+            if asn and asn not in asl:
+                asl.append(asn)
+            kv(["SET", "wl", json.dumps({"ips": ips[-50:], "as": asl[-50:]})])
+            return self._json({"ok": True})
+
+        if act == "net_del":
+            ip = str(body.get("ip", "")).strip()
+            asn = str(body.get("as", "")).strip().upper()
+            r = kv(["GET", "wl"])
+            raw = r[0].get("result") if r else None
+            try:
+                wl = json.loads(raw) if raw else {}
+            except Exception:
+                wl = {}
+            if not isinstance(wl, dict):
+                wl = {}
+            ips = [x for x in [str(y) for y in (wl.get("ips") or [])] if x != ip]
+            asl = [x for x in [str(y) for y in (wl.get("as") or [])] if x.strip().upper() != asn]
+            kv(["SET", "wl", json.dumps({"ips": ips, "as": asl})])
+            return self._json({"ok": True})
+
+        if act == "owner_del":
+            ip = str(body.get("ip", "")).strip()
+            lst = [x for x in _owner_ips() if x != ip]
+            kv(["SET", "owner_ips", json.dumps(lst)])
+            return self._json({"ok": True, "owner": lst})
 
         if act == "list":
             items = []
