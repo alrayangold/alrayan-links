@@ -926,6 +926,154 @@ DEFAULT_ADS = [{
 }]
 
 
+# ---------- D1 store (Cloudflare) ----------
+class StoreDown(Exception):
+    pass
+
+
+D1_SCHEMA = [
+    "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, val TEXT NOT NULL, updated_at INTEGER NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS kvh (hash TEXT NOT NULL, field TEXT NOT NULL, val TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY (hash, field))",
+    "CREATE INDEX IF NOT EXISTS kv_updated ON kv (updated_at)",
+]
+
+
+def d1_env():
+    return (os.environ.get("D1_API_BASE") or "https://api.cloudflare.com/client/v4",
+            os.environ.get("D1_ACCOUNT_ID") or "",
+            os.environ.get("D1_DATABASE_ID") or "",
+            os.environ.get("D1_API_TOKEN") or "")
+
+
+def has_d1():
+    base, acc, db, tok = d1_env()
+    return bool(acc and db and tok)
+
+
+_D1 = {"init": False}
+
+
+def _d1_run(sql, params=None):
+    base, acc, db, tok = d1_env()
+    url = "%s/accounts/%s/d1/database/%s/query" % (base.rstrip("/"), acc, db)
+    body = json.dumps({"sql": sql, "params": params or []}).encode()
+    req = urllib.request.Request(url, data=body, method="POST",
+                                 headers={"Authorization": "Bearer " + tok,
+                                          "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            j = json.loads(r.read() or b"{}")
+    except Exception:
+        raise StoreDown()
+    if not j.get("success", True):
+        raise StoreDown()
+    res = j.get("result") or []
+    if isinstance(res, dict):
+        res = [res]
+    rows = []
+    for part in res:
+        for row in (part.get("results") or []):
+            rows.append(row)
+    return rows
+
+
+def _d1_batch(queries):
+    """Run several statements in ONE D1 request. queries = [(sql, params), ...]"""
+    base, acc, db, tok = d1_env()
+    url = "%s/accounts/%s/d1/database/%s/query" % (base.rstrip("/"), acc, db)
+    body = json.dumps({"batch": [{"sql": s, "params": p or []} for s, p in queries]}).encode()
+    req = urllib.request.Request(url, data=body, method="POST",
+                                 headers={"Authorization": "Bearer " + tok,
+                                          "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            j = json.loads(r.read() or b"{}")
+    except Exception:
+        raise StoreDown()
+    if not j.get("success", True):
+        raise StoreDown()
+    res = j.get("result") or []
+    if isinstance(res, dict):
+        res = [res]
+    return [(part.get("results") or []) for part in res]
+
+
+def _d1_init():
+    if _D1["init"]:
+        return
+    for s in D1_SCHEMA:
+        _d1_run(s)
+    _D1["init"] = True
+
+
+def _d1_plan(c, now):
+    op = str(c[0]).upper()
+    if op == "GET":
+        return ("SELECT val FROM kv WHERE key = ?", [c[1]], "val")
+    if op == "SET":
+        return ("INSERT INTO kv (key, val, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET val = excluded.val, updated_at = excluded.updated_at",
+                [c[1], c[2], now], "ok")
+    if op == "DEL":
+        return ("DELETE FROM kv WHERE key = ?", [c[1]], "ok")
+    if op == "INCR":
+        return ("INSERT INTO kv (key, val, updated_at) VALUES (?, '1', ?) "
+                "ON CONFLICT(key) DO UPDATE SET val = CAST(CAST(kv.val AS INTEGER) + 1 AS TEXT), "
+                "updated_at = excluded.updated_at RETURNING val", [c[1], now], "val")
+    if op == "EXPIRE":
+        return ("SELECT 1", [], "ok")
+    if op == "HSET":
+        return ("INSERT INTO kvh (hash, field, val, updated_at) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(hash, field) DO UPDATE SET val = excluded.val, updated_at = excluded.updated_at",
+                [c[1], c[2], c[3], now], "ok")
+    if op == "HSETNX":
+        return ("INSERT INTO kvh (hash, field, val, updated_at) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(hash, field) DO NOTHING RETURNING field", [c[1], c[2], c[3], now], "nx")
+    if op == "HGET":
+        return ("SELECT val FROM kvh WHERE hash = ? AND field = ?", [c[1], c[2]], "val")
+    if op == "HGETALL":
+        return ("SELECT field, val FROM kvh WHERE hash = ?", [c[1]], "all")
+    if op == "HDEL":
+        return ("DELETE FROM kvh WHERE hash = ? AND field = ?", [c[1], c[2]], "ok")
+    if op == "HLEN":
+        return ("SELECT COUNT(*) AS n FROM kvh WHERE hash = ?", [c[1]], "cnt")
+    return ("SELECT 1", [], "ok")
+
+
+def _d1_val(kind, rows):
+    if kind == "val":
+        return rows[0].get("val") if rows else None
+    if kind == "ok":
+        return "OK"
+    if kind == "nx":
+        return 1 if rows else 0
+    if kind == "all":
+        flat = []
+        for r in rows:
+            flat += [r.get("field"), r.get("val")]
+        return flat
+    if kind == "cnt":
+        return int(rows[0].get("n")) if rows else 0
+    return None
+
+
+def _d1_kv(cmds):
+    _d1_init()
+    now = int(time.time())
+    plan = [_d1_plan(c, now) for c in cmds]
+    if not plan:
+        return []
+    if len(plan) == 1:
+        sql, params, kind = plan[0]
+        return [{"result": _d1_val(kind, _d1_run(sql, params))}]
+    parts = _d1_batch([(p[0], p[1]) for p in plan])
+    out = []
+    for i, p in enumerate(plan):
+        rows = parts[i] if i < len(parts) else []
+        out.append({"result": _d1_val(p[2], rows)})
+    return out
+
+
 def kv_env():
     url = (os.environ.get("KV_REST_API_URL") or os.environ.get("UPSTASH_REDIS_REST_URL")
            or os.environ.get("STORAGE_REST_API_URL") or os.environ.get("REDIS_REST_API_URL"))
@@ -934,7 +1082,14 @@ def kv_env():
     return url, tok
 
 
+def has_kv():
+    url, tok = kv_env()
+    return bool((url and tok) or has_blob() or has_d1())
+
+
 def kv(*cmds):
+    if has_d1():
+        return _d1_kv(cmds)
     url, tok = kv_env()
     if (not url or not tok) and has_blob():
         return _blob_kv(cmds)
@@ -951,7 +1106,9 @@ def kv(*cmds):
 
 def has_kv():
     url, tok = kv_env()
-    return bool(url and tok)
+    if url and tok:
+        return True
+    return has_d1()
 
 
 BLOB_PATH = "lnk/state.json"
@@ -1185,6 +1342,19 @@ def _link_versions(code):
 def link_get(code):
     if not code:
         return None
+    if has_d1():
+        for cmd in (["GET", "link:" + code], ["HGET", "slnk", code]):
+            r = kv(cmd)
+            raw = r[0].get("result") if r else None
+            if raw:
+                try:
+                    d = json.loads(raw)
+                except Exception:
+                    d = None
+                if isinstance(d, dict) and d.get("u"):
+                    d.setdefault("code", code)
+                    return d
+        return None
     if has_blob():
         for b in _link_versions(code):
             d = _blob_json_of(b["url"])
@@ -1200,6 +1370,8 @@ def link_get(code):
                     d.setdefault("code", code)
                     link_put(code, d)
                     return d
+        except StoreDown:
+            raise
         except Exception:
             pass
     else:
@@ -1212,6 +1384,10 @@ def link_get(code):
 def link_put(code, rec):
     rec = dict(rec or {})
     rec["code"] = code
+    if has_d1():
+        js = json.dumps(rec, ensure_ascii=False)
+        kv(["SET", "link:" + code, js], ["HSET", "slnk", code, js])
+        return True
     body = json.dumps(rec, ensure_ascii=False).encode()
     name = "%s%s.%d%s.json" % (LINKS_PREFIX, code, int(time.time() * 1000), secrets.token_hex(2))
     _blob_put(name, body, "application/json")
@@ -1225,6 +1401,9 @@ def link_put(code, rec):
 
 
 def link_del(code):
+    if has_d1():
+        kv(["DEL", "link:" + code], ["DEL", "slnkc:" + code], ["HDEL", "slnk", code])
+        return True
     try:
         for b in _link_versions(code):
             _blob_delete(b["pathname"])
@@ -1238,6 +1417,19 @@ def link_del(code):
 
 
 def link_list():
+    if has_d1():
+        r = kv(["HGETALL", "slnk"])
+        raw = (r[0].get("result") or []) if r else []
+        out = []
+        for i in range(0, len(raw) - 1, 2):
+            try:
+                d = json.loads(raw[i + 1])
+            except Exception:
+                continue
+            if isinstance(d, dict) and d.get("u"):
+                d["code"] = raw[i]
+                out.append(d)
+        return out
     best = {}
     for b in _blob_list(LINKS_PREFIX):
         p = b.get("pathname") or ""
@@ -1557,8 +1749,11 @@ def pw_check(pw):
 def _blob_doc():
     if _BLOB["doc"] is None:
         d = _blob_read()
-        _BLOB["ok"] = isinstance(d, dict)
-        _BLOB["doc"] = d if isinstance(d, dict) else {"kv": {}, "hash": {}}
+        if not isinstance(d, dict):
+            _BLOB["ok"] = False
+            raise StoreDown()
+        _BLOB["ok"] = True
+        _BLOB["doc"] = d
     return _BLOB["doc"]
 
 
@@ -1647,14 +1842,18 @@ def _blob_kv(cmds):
 
 def has_kv():
     url, tok = kv_env()
-    return bool((url and tok) or has_blob())
+    return bool((url and tok) or has_blob() or has_d1())
 
 
 def num(v, d=0):
     try:
-        return int(float(v))
+        f = float(v)
     except Exception:
         return d
+    try:
+        return int(f) if f == int(f) else f
+    except Exception:
+        return f
 
 
 def clean_url(u):
@@ -2126,6 +2325,19 @@ class handler(BaseHTTPRequestHandler):
         self._out(code, json.dumps(obj, ensure_ascii=False), "application/json; charset=utf-8")
 
     def do_GET(self):
+        try:
+            return self._get_impl()
+        except StoreDown:
+            return self._out(503, page_msg("الموقع مش قادر يوصل للبيانات دلوقتي",
+                                           "في مشكلة مؤقتة في التخزين. جرّب تاني بعد دقيقة."))
+
+    def do_POST(self):
+        try:
+            return self._post_impl()
+        except StoreDown:
+            return self._json({"error": "الخدمة مش متاحة دلوقتي، جرب تاني بعد دقيقة"}, 503)
+
+    def _get_impl(self):
         _store_begin()
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
@@ -2298,7 +2510,7 @@ class handler(BaseHTTPRequestHandler):
         except Exception:
             return self._json({"error": "طلب غير صالح"}, 400)
         act = str(body.get("action") or "")
-        if not has_kv() and not has_blob():
+        if not has_kv() and not has_blob() and not has_d1():
             return self._json({"error": "الخدمة مش متظبطة دلوقتي، جرب بعد شوية"}, 503)
         host = "https://" + (self.headers.get("Host") or "alrayan-links.vercel.app")
 
@@ -2404,7 +2616,7 @@ class handler(BaseHTTPRequestHandler):
 
         return self._json({"error": "طلب غير معروف"}, 400)
 
-    def do_POST(self):
+    def _post_impl(self):
         _store_begin()
         if urllib.parse.urlparse(self.path).path.rstrip("/") == "/api/pub":
             return self._api_pub()
@@ -3010,7 +3222,7 @@ class handler(BaseHTTPRequestHandler):
             items.sort(key=lambda x: -x["t"])
             items = items[:300]
             if items:
-                r2 = kv(*[["GET", "slnkc:" + it["code"]] for it in items])
+                r2 = kv(*[["GET", "vok:" + it["code"]] for it in items])
                 for k, it in enumerate(items):
                     try:
                         it["c"] = num(r2[k].get("result"))
