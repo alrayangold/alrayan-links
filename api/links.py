@@ -303,6 +303,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-sh
     <h2>🛠️ أدوات</h2>
     <p class="msg" style="color:#9a9aa5;margin:0 0 6px">لو الإعلانات أو الإعدادات اختفت فجأة، اضغط إصلاح وهيرجع آخر نسخة سليمة.</p>
     <button class="btn g" id="fx_rep">إصلاح الإعدادات</button>
+    <button class="btn g" id="fx_seed" style="margin-top:8px">استرجاع الإعلانات الستة</button>
     <button class="btn g" id="fx_med" style="margin-top:8px">ملفات الإعلانات</button>
     <p class="msg" id="fx_m" style="white-space:pre-line;direction:ltr;text-align:left"></p>
   </div>
@@ -413,6 +414,13 @@ $("fx_rep").onclick=async()=>{
   if(d.error){$("fx_m").className="msg err";$("fx_m").textContent="❌ "+d.error;return;}
   $("fx_m").className="msg ok";
   $("fx_m").textContent=d.restored?"✅ رجّعت نسخة فيها بيانات ("+d.score+")":"مفيش نسخة أحسن من الحالي";
+  loadAds();
+};
+$("fx_seed").onclick=async()=>{
+  $("fx_m").className="msg";$("fx_m").textContent="برجّع الإعلانات…";
+  const d=await api("seed_ads");
+  if(d.error){$("fx_m").className="msg err";$("fx_m").textContent="❌ "+d.error;return;}
+  $("fx_m").className="msg ok";$("fx_m").textContent="✅ رجعت الإعلانات ("+d.count+")";
   loadAds();
 };
 $("fx_med").onclick=async()=>{
@@ -1967,6 +1975,40 @@ class handler(BaseHTTPRequestHandler):
             flush_store()
             return self._json({"ok": True, "restored": True, "score": best_score,
                                "versions": len(vs)})
+
+        if act == "seed_ads":
+            if not has_kv():
+                return self._json({"error": "التخزين مش متظبط"}, 503)
+            cur = ads_all()
+            if len(cur) > 1:
+                return self._json({"error": "فيه إعلانات موجودة بالفعل", "count": len(cur)}, 409)
+            seed = [
+                {"title": "الريان AI",
+                 "text": "الناس كلها سابت البرامج الغالية ومسكت في الريان AI",
+                 "img": "/i/ads/25102300a5cf.jpg", "link": "https://alrayan-ai.vercel.app"},
+                {"title": "الريان AI — كل الأدوات.",
+                 "text": "ذكاء اصطناعي بالمصري، اسأل واعمل وانشر من موبايلك.",
+                 "img": "/i/ads/895f158f867d.jpg", "link": "https://alrayan-ai.vercel.app"},
+                {"title": "الريان AI على موبايلك.",
+                 "text": "نزّل التطبيق وابدأ من موبايلك.",
+                 "img": "/i/ads/de6a274dc3cc.jpg", "link": "https://alrayan-ai.vercel.app"},
+                {"title": "ريان AI ضد Meta AI.",
+                 "text": "مقارنة كاملة بالحقائق.",
+                 "img": "/i/ads/3661651c4d0f.jpg", "link": "https://alrayan-ai.vercel.app"},
+                {"title": "صاحب القرآن",
+                 "text": "رفيقك في رحلتك مع القرآن الكريم",
+                 "img": "/i/ads/302792b947f9.jpg", "link": ""},
+                {"title": "البوت الجديد",
+                 "text": "",
+                 "img": "/i/ads/533ad7d2db1f.jpg", "link": ""},
+            ]
+            lst = list(cur)
+            for a in seed:
+                lst.append({"id": secrets.token_hex(4), "title": a["title"], "text": a["text"],
+                            "img": a["img"], "video": "", "yt": "", "link": a["link"],
+                            "phone": "", "on": True, "dur": 0})
+            kv(["SET", "ads", json.dumps(lst, ensure_ascii=False)])
+            return self._json({"ok": True, "count": len(lst)})
 
         if act == "media":
             files = []
