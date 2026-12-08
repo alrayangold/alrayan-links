@@ -429,8 +429,16 @@ DEFAULT_ADS = [{
 }]
 
 
+def kv_env():
+    url = (os.environ.get("KV_REST_API_URL") or os.environ.get("UPSTASH_REDIS_REST_URL")
+           or os.environ.get("STORAGE_REST_API_URL") or os.environ.get("REDIS_REST_API_URL"))
+    tok = (os.environ.get("KV_REST_API_TOKEN") or os.environ.get("UPSTASH_REDIS_REST_TOKEN")
+           or os.environ.get("STORAGE_REST_API_TOKEN") or os.environ.get("REDIS_REST_API_TOKEN"))
+    return url, tok
+
+
 def kv(*cmds):
-    url, tok = os.environ.get("KV_REST_API_URL"), os.environ.get("KV_REST_API_TOKEN")
+    url, tok = kv_env()
     if not url or not tok:
         return None
     try:
@@ -443,7 +451,8 @@ def kv(*cmds):
 
 
 def has_kv():
-    return bool(os.environ.get("KV_REST_API_URL") and os.environ.get("KV_REST_API_TOKEN"))
+    url, tok = kv_env()
+    return bool(url and tok)
 
 
 def num(v, d=0):
