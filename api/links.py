@@ -439,6 +439,8 @@ def kv_env():
 
 def kv(*cmds):
     url, tok = kv_env()
+    if (not url or not tok) and has_blob():
+        return _blob_kv(cmds)
     if not url or not tok:
         return None
     try:
@@ -453,6 +455,153 @@ def kv(*cmds):
 def has_kv():
     url, tok = kv_env()
     return bool(url and tok)
+
+
+BLOB_PATH = "lnk/state.json"
+_BLOB = {"doc": None, "dirty": False, "url": ""}
+
+
+def blob_token():
+    return os.environ.get("BLOB_READ_WRITE_TOKEN") or ""
+
+
+def has_blob():
+    return bool(blob_token())
+
+
+def _blob_base():
+    return (os.environ.get("BLOB_API_BASE") or "https://blob.vercel-storage.com").rstrip("/")
+
+
+def _blob_auth():
+    return {"authorization": "Bearer " + blob_token()}
+
+
+def _blob_find_url():
+    if _BLOB["url"]:
+        return _BLOB["url"]
+    try:
+        u = _blob_base() + "?prefix=" + urllib.parse.quote(BLOB_PATH) + "&limit=1"
+        req = urllib.request.Request(u, headers=_blob_auth())
+        with urllib.request.urlopen(req, timeout=6) as r:
+            j = json.loads(r.read() or b"{}")
+        for b in j.get("blobs") or []:
+            if b.get("url"):
+                _BLOB["url"] = b["url"]
+                return _BLOB["url"]
+    except Exception:
+        pass
+    return ""
+
+
+def _blob_read():
+    try:
+        u = _blob_find_url()
+        if not u:
+            return {"kv": {}, "hash": {}}
+        req = urllib.request.Request(u, headers=_blob_auth())
+        with urllib.request.urlopen(req, timeout=6) as r:
+            d = json.loads(r.read() or b"{}")
+        if isinstance(d, dict) and isinstance(d.get("kv"), dict) and isinstance(d.get("hash"), dict):
+            return d
+    except Exception:
+        pass
+    return {"kv": {}, "hash": {}}
+
+
+def _blob_write(doc):
+    body = json.dumps(doc, ensure_ascii=False).encode()
+    req = urllib.request.Request(_blob_base() + "/" + BLOB_PATH, data=body, method="PUT", headers={
+        "authorization": "Bearer " + blob_token(),
+        "x-api-version": "7",
+        "x-content-type": "application/json",
+        "x-add-random-suffix": "false",
+        "x-allow-overwrite": "true",
+    })
+    with urllib.request.urlopen(req, timeout=8) as r:
+        j = json.loads(r.read() or b"{}")
+    if j.get("url"):
+        _BLOB["url"] = j["url"]
+
+
+def _blob_doc():
+    if _BLOB["doc"] is None:
+        _BLOB["doc"] = _blob_read()
+    return _BLOB["doc"]
+
+
+def flush_store():
+    if not _BLOB["dirty"]:
+        return
+    if _BLOB["doc"] is None:
+        _BLOB["dirty"] = False
+        return
+    try:
+        _blob_write(_BLOB["doc"])
+        _BLOB["dirty"] = False
+    except Exception:
+        pass
+
+
+def _blob_kv(cmds):
+    doc = _blob_doc()
+    kvd = doc.setdefault("kv", {})
+    hd = doc.setdefault("hash", {})
+    out = []
+    for c in cmds:
+        op = str(c[0]).upper()
+        res = None
+        try:
+            if op == "GET":
+                res = kvd.get(c[1])
+            elif op == "SET":
+                kvd[c[1]] = c[2]
+                res = "OK"
+                _BLOB["dirty"] = True
+            elif op == "DEL":
+                res = 1 if kvd.pop(c[1], None) is not None else 0
+                _BLOB["dirty"] = True
+            elif op == "INCR":
+                v = int(kvd.get(c[1]) or 0) + 1
+                kvd[c[1]] = str(v)
+                res = v
+                _BLOB["dirty"] = True
+            elif op == "EXPIRE":
+                res = 1
+            elif op == "HSETNX":
+                h = hd.setdefault(c[1], {})
+                if c[2] in h:
+                    res = 0
+                else:
+                    h[c[2]] = c[3]
+                    res = 1
+                    _BLOB["dirty"] = True
+            elif op == "HSET":
+                hd.setdefault(c[1], {})[c[2]] = c[3]
+                res = 1
+                _BLOB["dirty"] = True
+            elif op == "HGET":
+                res = hd.get(c[1], {}).get(c[2])
+            elif op == "HGETALL":
+                flat = []
+                for k, v in hd.get(c[1], {}).items():
+                    flat += [k, v]
+                res = flat
+            elif op == "HDEL":
+                h = hd.get(c[1], {})
+                res = 1 if h.pop(c[2], None) is not None else 0
+                _BLOB["dirty"] = True
+            elif op == "HLEN":
+                res = len(hd.get(c[1], {}))
+        except Exception:
+            res = None
+        out.append({"result": res})
+    return out
+
+
+def has_kv():
+    url, tok = kv_env()
+    return bool((url and tok) or has_blob())
 
 
 def num(v, d=0):
@@ -657,6 +806,10 @@ def page_msg(title, text, btn="الرئيسية", href="/"):
 
 class handler(BaseHTTPRequestHandler):
     def _out(self, code, body, ctype="text/html; charset=utf-8"):
+        try:
+            flush_store()
+        except Exception:
+            pass
         b = body.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
