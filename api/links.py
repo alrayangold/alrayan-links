@@ -1156,14 +1156,18 @@ def _link_path(code):
 
 
 def _blob_json_of(url):
-    try:
-        req = urllib.request.Request(url, headers=_blob_auth())
-        with urllib.request.urlopen(req, timeout=8) as r:
-            d = json.loads(r.read() or b"{}")
-        if isinstance(d, dict):
-            return d
-    except Exception:
-        pass
+    tries = [dict(_blob_auth()),
+             dict(_blob_auth(), **{"x-vercel-blob-access": "private", "x-api-version": "7"}),
+             {}]
+    for h in tries:
+        try:
+            req = urllib.request.Request(url, headers=h)
+            with urllib.request.urlopen(req, timeout=8) as r:
+                d = json.loads(r.read() or b"{}")
+            if isinstance(d, dict):
+                return d
+        except Exception:
+            continue
     return None
 
 
