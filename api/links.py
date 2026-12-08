@@ -1105,8 +1105,7 @@ class handler(BaseHTTPRequestHandler):
             name = str(body.get("name", ""))
             if not re.match(r"^ads/[a-f0-9]{6,32}\.(jpg|png)$", name):
                 return self._json({"error": "اسم غير صالح"}, 400)
-            ok, err = _blob_delete2(name)
-            return self._json({"ok": ok, "dbg": err[:300]})
+            return self._json({"ok": _blob_delete(name)})
 
         if act == "set_pw":
             new = str(body.get("new", ""))
