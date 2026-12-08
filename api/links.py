@@ -1066,8 +1066,8 @@ class handler(BaseHTTPRequestHandler):
             name = "ads/%s.%s" % (secrets.token_hex(6), ext)
             try:
                 _blob_put(name, raw, "image/" + ("png" if ext == "png" else "jpeg"))
-            except Exception:
-                return self._json({"error": "مقدرتش أرفع الصورة، جرب تاني"}, 500)
+            except Exception as e:
+                return self._json({"error": "مقدرتش أرفع الصورة، جرب تاني", "dbg": str(e)[:200]}, 500)
             return self._json({"ok": True, "url": "/i/" + name})
 
         if act == "get_ad":
