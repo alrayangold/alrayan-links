@@ -17,6 +17,11 @@ GET_RE = re.compile(r"^[A-Za-z0-9_-]{3,1400}$")
 MAX_URL = 2000
 WAIT = 5
 MAX_ADS = 20
+DUR_DEF = 15
+DUR_MIN = 3
+DUR_MAX = 120
+VID_MAX = 50 * 1024 * 1024
+STORE_LIMIT = 1024 * 1024 * 1024
 RESERVED = {
     "admin", "api", "links", "l", "index", "assets", "static", "favicon.ico",
     "robots.txt", "manifest.json", "sw.js", "new", "www", "health", "about",
@@ -245,14 +250,19 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-sh
       <input id="a_i" dir="ltr" style="text-align:left" placeholder="https://...">
       <label for="a_l">لينك الإعلان</label>
       <input id="a_l" dir="ltr" style="text-align:left" placeholder="https://...">
+      <label for="a_dur">مدة الإعلان بالثواني (فاضي = المدة الافتراضية)</label>
+      <input id="a_dur" type="number" inputmode="numeric" min="3" max="120" step="1" placeholder="15">
       <label for="a_p">رقم تليفون (اختياري)</label>
       <input id="a_p" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx">
       <label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" id="a_on" checked style="width:20px;height:20px"> الإعلان شغال</label>
       <label for="a_f">صورة الإعلان من الموبايل (كاميرا أو معرض)</label>
       <input id="a_f" type="file" accept="image/*">
-      <label for="a_v">فيديو الإعلان (اختياري، أقصى ٤ ميجا)</label>
+      <label for="a_v">فيديو الإعلان من الموبايل (اختياري، أقصى ٤ ميجا)</label>
       <input id="a_v" type="file" accept="video/mp4,video/webm,video/*">
-      <p class="msg" id="a_vm" style="color:#9a9aa5;margin:6px 0 0">لو رفعت فيديو، هيظهر مكان الصورة في الصفحة البينية وبيشتغل تلقائي من غير صوت، ومعه زرار تخطي.</p>
+      <p class="msg" id="a_vm" style="color:#9a9aa5;margin:6px 0 0">لو رفعت فيديو، هيشتغل تلقائي من غير صوت في الصفحة البينية، والزرار هيفضل مقفول لحد ما المدة تخلص.</p>
+      <label for="a_yt">أو لينك فيديو يوتيوب «غير مدرج»</label>
+      <input id="a_yt" dir="ltr" style="text-align:left" placeholder="https://youtu.be/xxxxxxxxxxx">
+      <p class="msg" style="color:#9a9aa5;margin:6px 0 0">اليوتيوب مش بياخد مساحة تخزين خالص. لو الفيديو أطول من ٣٠ ثانية، ارفعه غير مدرج وحط اللينك هنا.</p>
       <p class="msg" id="a_fm" style="color:#9a9aa5;margin:6px 0 0">الصورة بتتصغّر تلقائي قبل الرفع.</p>
       <div class="preview" id="prev"></div>
       <button class="btn" id="a_save">💾 حفظ الإعلان</button>
@@ -265,9 +275,18 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-sh
     <h2>⚙️ الإعدادات</h2>
     <label for="c_n">عدد الإعلانات الافتراضي في كل لينك (0 = من غير إعلانات)</label>
     <input id="c_n" type="number" inputmode="numeric" min="0" max="20" step="1" value="1">
+    <label for="c_d">مدة الإعلان الافتراضية بالثواني</label>
+    <input id="c_d" type="number" inputmode="numeric" min="3" max="120" step="1" value="15">
     <button class="btn g" id="c_save" style="margin-top:10px">حفظ الإعداد</button>
     <p class="msg" id="c_m"></p>
     <p class="msg" style="color:#9a9aa5;margin-top:8px">تقدر تغيّر العدد لكل لينك لوحده من قائمة الروابط تحت.</p>
+  </div>
+
+  <div class="card">
+    <h2>💾 مساحة التخزين</h2>
+    <div class="bar" style="height:10px;background:#22222a;border-radius:99px;overflow:hidden;margin:10px 0 8px"><i id="st_bar" style="display:block;height:100%;width:0;background:linear-gradient(90deg,#f5c542,#ffdf7a);transition:width .3s"></i></div>
+    <p class="msg" id="st_txt" style="color:#b9b9c4;margin:0">جاري الحساب…</p>
+    <button class="btn g" id="st_ref" style="margin-top:10px">تحديث</button>
   </div>
 
   <div class="card">
@@ -317,6 +336,8 @@ function openEditor(a){
   ADVID=a.video||""; $("a_v").value="";
   $("a_vm").className="msg";$("a_vm").textContent=a.video?("✅ فيه فيديو محفوظ"):"لو رفعت فيديو، هيظهر مكان الصورة في الصفحة البينية وبيشتغل تلقائي من غير صوت، ومعه زرار تخطي.";
   $("a_l").value=a.link||"";$("a_p").value=a.phone||"";
+  $("a_dur").value=(a.dur?a.dur:"");
+  $("a_yt").value=a.yt?("https://youtu.be/"+a.yt):"";
   $("a_on").checked=a.on!==false;
   $("a_m").textContent="";
   $("editor").classList.remove("hide");prev();
@@ -341,6 +362,7 @@ async function loadAds(){
   if(d.error){$("ads").innerHTML='<p class="msg err">❌ '+esc(d.error)+'</p>';return;}
   ADS=d.ads||[];CFG=d.cfg||{per_link:1};
   $("c_n").value=String(CFG.per_link==null?1:CFG.per_link);
+  $("c_d").value=String(CFG.dur==null?15:CFG.dur);
   drawAds();
 }
 $("ads").onclick=async e=>{
@@ -354,17 +376,34 @@ $("newad").onclick=()=>openEditor(null);
 $("a_cancel").onclick=()=>{$("editor").classList.add("hide");$("a_m").textContent="";};
 $("a_save").onclick=async()=>{
   $("a_save").disabled=true;$("a_save").innerHTML='<i class="spin"></i> بحفظ…';$("a_m").textContent="";
-  const d=await api("save_ad",{ad:{id:$("a_id").value,title:$("a_t").value,text:$("a_x").value,img:ADIMG||$("a_i").value.trim(),video:ADVID,link:$("a_l").value.trim(),phone:$("a_p").value.trim(),on:$("a_on").checked}});
+  const ytv=$("a_yt").value.trim();
+  const durv=$("a_dur").value.trim();
+  const d=await api("save_ad",{ad:{id:$("a_id").value,title:$("a_t").value,text:$("a_x").value,img:ADIMG||$("a_i").value.trim(),video:ytv?"":ADVID,yt:ytv,dur:durv?parseInt(durv,10):0,link:$("a_l").value.trim(),phone:$("a_p").value.trim(),on:$("a_on").checked}});
   $("a_save").disabled=false;$("a_save").textContent="💾 حفظ الإعلان";
   if(d.error){$("a_m").className="msg err";$("a_m").textContent="❌ "+d.error;return;}
   $("a_m").className="msg ok";$("a_m").textContent="✅ الإعلان اتحفظ";
   $("editor").classList.add("hide");loadAds();
 };
 $("c_save").onclick=async()=>{
-  const d=await api("set_cfg",{per_link:parseInt($("c_n").value||"0",10)});
+  const d=await api("set_cfg",{per_link:parseInt($("c_n").value||"0",10),dur:parseInt($("c_d").value||"15",10)});
   if(d.error){$("c_m").className="msg err";$("c_m").textContent="❌ "+d.error;}
   else{$("c_m").className="msg ok";$("c_m").textContent="✅ الإعداد اتحفظ";}
 };
+async function loadStorage(force){
+  $("st_txt").textContent="جاري الحساب…";
+  let d={};try{d=await api("storage",force?{force:true}:{});}catch(e){d={error:"مش عارف أجيب المساحة"};}
+  if(d.error){$("st_txt").className="msg err";$("st_txt").textContent="❌ "+d.error;return;}
+  const mb=d.used/1048576, lim=d.limit/1048576, pct=d.pct||0;
+  $("st_bar").style.width=Math.min(100,pct)+"%";
+  $("st_bar").style.background=pct>85?"linear-gradient(90deg,#ff8f8f,#ff5f5f)":"linear-gradient(90deg,#f5c542,#ffdf7a)";
+  let t="مستخدم "+mb.toFixed(1)+" ميجا من "+lim.toFixed(0)+" ميجا ("+pct+"%) · "+(d.count||0)+" ملف";
+  $("st_txt").className=pct>85?"msg err":"msg";
+  if(pct>85){t+="\nالمساحة قربت تخلص. امسح فيديوهات مش مستخدمة أو استخدم يوتيوب.";}
+  else if(pct>70){t+="\nخد بالك، المساحة بتقرب من الحد.";}
+  $("st_txt").textContent=t;
+}
+$("st_ref").onclick=()=>loadStorage(true);
+
 async function login(){
   if(!$("pw").value){$("le").textContent="اكتب كلمة السر";return;}
   PW=$("pw").value;
@@ -374,7 +413,7 @@ async function login(){
   if(d.error){PW="";$("le").textContent="❌ "+d.error;return;}
   $("login").classList.add("hide");$("app").classList.remove("hide");
   if(d.storage===false){$("storage").className="badge off";$("storage").textContent="التخزين لسه مش متظبط";}
-  loadAds();load();
+  loadAds();load();loadStorage(false);
 }
 function compress(file){
   return new Promise((res,rej)=>{
@@ -1154,16 +1193,18 @@ def ads_all():
 
 
 def cfg_get():
+    out = {"per_link": 1, "dur": DUR_DEF}
     if has_kv():
         r = kv(["GET", "cfg"])
         if r and r[0].get("result"):
             try:
                 c = json.loads(r[0]["result"])
-                if isinstance(c, dict):
-                    return {"per_link": max(0, min(MAX_ADS, num(c.get("per_link"), 1)))}
             except Exception:
-                pass
-    return {"per_link": 1}
+                c = None
+            if isinstance(c, dict):
+                out["per_link"] = max(0, min(MAX_ADS, num(c.get("per_link"), 1)))
+                out["dur"] = max(DUR_MIN, min(DUR_MAX, num(c.get("dur"), DUR_DEF)))
+    return out
 
 
 def ads_for_link(link):
@@ -1214,20 +1255,80 @@ h1{font-size:22px;margin:6px 0 4px;color:#fff}
 """
 
 
-def ad_html(ad, target=None):
+def yt_id(u):
+    u = (u or "").strip()
+    if not u:
+        return ""
+    if re.fullmatch(r"[A-Za-z0-9_-]{11}", u):
+        return u
+    try:
+        p = urllib.parse.urlparse(u if "//" in u else "https://" + u)
+    except Exception:
+        return ""
+    h = (p.netloc or "").lower()
+    if h.startswith("www."):
+        h = h[4:]
+    if h == "youtu.be":
+        c = (p.path or "").strip("/").split("/")[0]
+        return c if re.fullmatch(r"[A-Za-z0-9_-]{11}", c) else ""
+    if h in ("youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com"):
+        q = urllib.parse.parse_qs(p.query or "")
+        v = (q.get("v") or [""])[0]
+        if re.fullmatch(r"[A-Za-z0-9_-]{11}", v or ""):
+            return v
+        m = re.match(r"^/(?:embed|shorts|live|v)/([A-Za-z0-9_-]{11})", p.path or "")
+        if m:
+            return m.group(1)
+    return ""
+
+
+def ad_dur(ad, dflt):
+    d = num(ad.get("dur"), 0)
+    if d <= 0:
+        d = num(dflt, DUR_DEF)
+    return max(DUR_MIN, min(DUR_MAX, d))
+
+
+def _sig(code, i):
+    secret = (os.environ.get("ADMIN_PASSWORD_V2") or os.environ.get("ADMIN_PASSWORD")
+              or os.environ.get("BLOB_READ_WRITE_TOKEN") or "alrayan-links")
+    return hmac.new(secret.encode(), ("%s|%d" % (code, i)).encode(), hashlib.sha256).hexdigest()[:24]
+
+
+STEP_CSS = """
+.steps{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 10px;font-size:13px;color:#b9b9c4}
+.steps b{color:#f5c542;font-weight:800}
+.dots{display:flex;gap:5px}
+.dots i{display:block;width:8px;height:8px;border-radius:99px;background:#2e2e37}
+.dots i.on{background:#f5c542}
+.ad .yt{position:relative;width:100%;padding-top:56.25%;border-radius:12px;overflow:hidden;background:#000;margin-bottom:10px}
+.ad .yt iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}
+button.btn{width:100%;border:0;font-family:inherit;cursor:pointer;text-align:center}
+button.btn[disabled]{opacity:.45;box-shadow:none;cursor:default}
+.hintline{font-size:12px;color:#8a8a96;text-align:center;margin-top:10px}
+"""
+
+
+def ad_card(ad):
     img = str(ad.get("img") or "").strip()
     video = str(ad.get("video") or "").strip()
+    yt = yt_id(str(ad.get("yt") or ""))
     link = str(ad.get("link") or "").strip()
     phone = str(ad.get("phone") or "").strip()
     title = str(ad.get("title") or "").strip()
     text = str(ad.get("text") or "").strip()
     ok_img = img.startswith(("http://", "https://", "data:image/", "/i/"))
-    has_video = video.startswith(("http://", "https://", "/i/")) and bool(
-        re.search(r"\.(mp4|webm)(\?|$)", video.lower()))
+    has_video = bool(video) and video.startswith(("http://", "https://", "/i/")) and bool(
+        re.search(r"\.(mp4|webm|mov)(\?|$)", video.lower()))
     inner = '<span class="tag">إعلان</span>'
-    if has_video:
+    if yt:
+        inner += ('<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/%s'
+                  '?autoplay=1&amp;mute=1&amp;playsinline=1&amp;rel=0&amp;loop=1&amp;playlist=%s" '
+                  'allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen '
+                  'title="إعلان"></iframe></div>') % (yt, yt)
+    elif has_video:
         poster = ' poster="%s"' % html.escape(img, quote=True) if ok_img else ""
-        inner += ('<video src="%s"%s autoplay muted playsinline loop preload="auto" '
+        inner += ('<video id="adv" src="%s"%s autoplay muted playsinline loop preload="auto" '
                   'disablepictureinpicture></video>') % (html.escape(video, quote=True), poster)
     elif ok_img:
         inner += '<img src="%s" alt="">' % html.escape(img, quote=True)
@@ -1235,57 +1336,92 @@ def ad_html(ad, target=None):
         inner += "<b>%s</b>" % html.escape(title)
     if text:
         inner += "<p>%s</p>" % html.escape(text)
-    adbtn = ""
     if link.startswith(("http://", "https://")):
-        adbtn = '<a class="adbtn" href="%s" target="_blank" rel="noopener noreferrer">زيارة الإعلان ←</a>' % html.escape(
-            link, quote=True)
-    if has_video:
-        skip = ""
-        if target:
-            skip = '<a class="skipbtn" href="%s">تخطي الإعلان ←</a>' % html.escape(target, quote=True)
-        inner += '<div class="advrow">%s%s</div>' % (adbtn, skip)
-        wrap = '<div class="card ad">%s</div>' % inner
-    elif link.startswith(("http://", "https://")):
-        wrap = '<a class="card ad" href="%s" target="_blank" rel="noopener noreferrer">%s%s</a>' % (
-            html.escape(link, quote=True), inner, adbtn)
-    else:
-        wrap = '<div class="card ad">%s</div>' % inner
+        inner += ('<div class="advrow"><a class="adbtn" href="%s" target="_blank" '
+                  'rel="noopener noreferrer">زيارة الإعلان ←</a></div>') % html.escape(link, quote=True)
+    wrap = '<div class="card ad">%s</div>' % inner
     if re.fullmatch(r"\+?[0-9][0-9\s\-]{6,19}", phone):
-        wrap += '<div style="text-align:center"><a class="callbtn" href="tel:%s">اتصل بنا</a></div>' % html.escape(
-            re.sub(r"[^0-9+]", "", phone))
+        wrap += ('<div style="text-align:center"><a class="callbtn" href="tel:%s">اتصل بنا</a></div>'
+                 % html.escape(re.sub(r"[^0-9+]", "", phone)))
     return wrap
 
 
-def page_go(target, ads):
-    h = host_of(target)
-    body = "".join(ad_html(a, target) for a in ads)
-    return """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+STEP_T = """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b0b0d"><meta name="robots" content="noindex">
-<title>جاري التحويل | الريان لينك</title>
+<title>الخطوة __I__ من __N__ | الريان لينك</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap">
-<style>%s</style></head><body><div class="wrap">
+<style>__CSS__</style></head><body><div class="wrap">
 <div class="top"><b>الريان لينك</b></div>
-%s
+<div class="steps"><b>الخطوة __I__ من __N__</b><span class="dots">__DOTS__</span></div>
+__CARD__
 <div class="card go">
-<div class="dest">هتتحول دلوقتي إلى <b>%s</b></div>
+<div class="msg" id="msg">الزرار هيفتح بعد __DUR__ ثانية</div>
 <div class="bar"><i id="bar"></i></div>
-<div class="msg" id="msg">استنى %d ثواني…</div>
-<a class="btn" id="go" href="%s">متابعة للرابط ←</a>
+<button class="btn" id="nx" disabled>__LBL__</button>
+<div class="hintline">__NOTE__</div>
+<noscript><a class="btn" href="__NXT__" style="margin-top:10px">__LBL__</a></noscript>
 </div>
 <div class="foot">لينك معمول على <a href="/">الريان لينك</a></div>
-</div><script>
-(function(){var t=%s,n=%d,bar=document.getElementById("bar"),msg=document.getElementById("msg"),done=false;
-function go(){if(done)return;done=true;location.replace(t);}
-bar.style.width="8%%";
-var iv=setInterval(function(){n--;if(n<=0){clearInterval(iv);msg.textContent="جاري التحويل…";go();return;}
-msg.textContent="استنى "+n+" ثواني…";bar.style.width=Math.round((1-n/%d)*100)+"%%";},1000);
-document.getElementById("go").addEventListener("click",function(e){e.preventDefault();go();});
+</div>
+<script>
+(function(){
+var TOTAL=__TOTAL__,NXT=__NXTJ__,LBL=__LBLJ__,acc=0,last=performance.now(),run=!document.hidden,done=false;
+var bar=document.getElementById("bar"),msg=document.getElementById("msg"),nx=document.getElementById("nx");
+var v=document.getElementById("adv");
+function bump(ms){if(ms>TOTAL){TOTAL=ms;}}
+if(v){
+  var f=function(){if(isFinite(v.duration)&&v.duration>0){bump(Math.ceil(v.duration*1000));}};
+  v.addEventListener("loadedmetadata",f);v.addEventListener("durationchange",f);
+  try{v.play();}catch(e){}
+}
+function tick(){
+  var now=performance.now();
+  if(run&&!done){acc+=now-last;}
+  last=now;
+  if(!done){
+    var p=Math.min(1,acc/TOTAL);
+    bar.style.width=Math.round(p*100)+"%";
+    var left=Math.ceil((TOTAL-acc)/1000);
+    if(left>0){msg.textContent="الزرار هيفتح بعد "+left+" ثانية";}
+    if(acc>=TOTAL){done=true;nx.disabled=false;nx.textContent=LBL;msg.textContent="تقدر تكمّل دلوقتي";}
+  }
+  requestAnimationFrame(tick);
+}
+document.addEventListener("visibilitychange",function(){run=!document.hidden;last=performance.now();});
+nx.addEventListener("click",function(e){e.preventDefault();if(nx.disabled)return;location.replace(NXT);});
+requestAnimationFrame(tick);
 })();
-</script></body></html>""" % (CSS, body, html.escape(h or target), WAIT,
-                             html.escape(target, quote=True),
-                             json.dumps(target).replace("</", "<\\/"), WAIT, WAIT)
+</script></body></html>"""
+
+
+def page_step(code, ads, i):
+    n = len(ads)
+    ad = ads[i] if 0 <= i < n else {}
+    card = ad_card(ad)
+    dur = ad_dur(ad, cfg_get().get("dur", DUR_DEF))
+    if i + 1 < n:
+        nxt = "/l/%s/%d?s=%s" % (code, i + 1, _sig(code, i + 1))
+        lbl = "الخطوة التالية ←"
+        note = "بعد الخطوة دي فيه إعلان تاني، وبعد آخر إعلان هيتفتح اللينك."
+    else:
+        nxt = "/l/%s/go?s=%s" % (code, _sig(code, n))
+        lbl = "فتح اللينك ←"
+        note = "دي آخر خطوة، وبعدها هتتحول على اللينك الأصلي."
+    dots = "".join('<i class="%s"></i>' % ("on" if k <= i else "") for k in range(n))
+    return (STEP_T.replace("__CSS__", CSS + STEP_CSS)
+            .replace("__CARD__", card)
+            .replace("__DOTS__", dots)
+            .replace("__I__", str(i + 1))
+            .replace("__N__", str(n))
+            .replace("__DUR__", str(dur))
+            .replace("__LBL__", lbl)
+            .replace("__NOTE__", note)
+            .replace("__NXT__", html.escape(nxt, quote=True))
+            .replace("__NXTJ__", json.dumps(nxt))
+            .replace("__LBLJ__", json.dumps(lbl, ensure_ascii=False))
+            .replace("__TOTAL__", str(dur * 1000)))
 
 
 def page_msg(title, text, btn="الرئيسية", href="/"):
@@ -1351,8 +1487,11 @@ class handler(BaseHTTPRequestHandler):
         if page == "home":
             return self._out(200, INDEX_HTML)
         code = (q.get("code") or [""])[0].strip()
+        sub = ""
         if not code and path.startswith("/l/"):
-            code = path[3:].strip()
+            seg = path[3:].split("/")
+            code = seg[0].strip()
+            sub = seg[1].strip() if len(seg) > 1 else ""
         if not GET_RE.match(code or ""):
             return self._out(404, page_msg("اللينك ده مش موجود", "يمكن اللينك اتكتب غلط، أو صاحبه مسحه."))
         link = None
@@ -1360,7 +1499,7 @@ class handler(BaseHTTPRequestHandler):
         _blocked_reason = ""
         if has_kv():
             link = link_get(code)
-            if link:
+            if link and not sub:
                 try:
                     _c, _r, visitor = record_visit(self, code)
                     if not _c:
@@ -1378,7 +1517,20 @@ class handler(BaseHTTPRequestHandler):
         target = clean_url(link.get("u"))
         if not target:
             return self._out(404, page_msg("اللينك ده مش موجود", "يمكن اللينك اتكتب غلط، أو صاحبه مسحه."))
-        body = page_go(target, ads_for_link(link))
+        ads = ads_for_link(link)
+        if sub == "go":
+            if not ads or (q.get("s") or [""])[0] != _sig(code, len(ads)):
+                return self._redirect("/l/" + code)
+            return self._redirect(target)
+        if not ads:
+            return self._redirect(target)
+        if sub.isdigit():
+            i = int(sub)
+            if i < 1 or i >= len(ads) or (q.get("s") or [""])[0] != _sig(code, i):
+                return self._redirect("/l/" + code)
+        else:
+            i = 0
+        body = page_step(code, ads, i)
         b = body.encode("utf-8")
         flush_store()
         self.send_response(200)
@@ -1392,6 +1544,19 @@ class handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(b)))
         self.end_headers()
         self.wfile.write(b)
+
+    def _redirect(self, url, code=302):
+        try:
+            flush_store()
+        except Exception:
+            pass
+        loc = urllib.parse.quote(url, safe=":/?#[]@!$&'()*+,;=%~-._")
+        self.send_response(code)
+        self.send_header("Location", loc)
+        self.send_header("Cache-Control", "no-store, max-age=0")
+        self.send_header("X-Robots-Tag", "noindex")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def _upload_video(self, ctype):
         try:
@@ -1585,7 +1750,16 @@ class handler(BaseHTTPRequestHandler):
                     ("http://", "https://", "/i/")) else "",
                 "phone": str(a.get("phone", ""))[:30],
                 "on": bool(a.get("on", True)),
+                "dur": max(0, min(DUR_MAX, num(a.get("dur"), 0))),
+                "yt": "",
             }
+            yt_raw = str(a.get("yt", "") or "").strip()[:300]
+            if yt_raw:
+                yid = yt_id(yt_raw)
+                if not yid:
+                    return self._json({"error": "لينك اليوتيوب مش مفهوم، الصق لينك الفيديو نفسه"}, 400)
+                out["yt"] = yid
+                out["video"] = ""
             if out["link"] and not out["link"].startswith(("http://", "https://")):
                 out["link"] = "https://" + out["link"]
             if out["img"].startswith("https:///i/"):
@@ -1637,9 +1811,12 @@ class handler(BaseHTTPRequestHandler):
         if act == "set_cfg":
             if not has_kv():
                 return self._json({"error": "التخزين لسه مش متظبط"}, 503)
-            per = max(0, min(MAX_ADS, num(body.get("per_link"), 1)))
-            kv(["SET", "cfg", json.dumps({"per_link": per})])
-            return self._json({"ok": True})
+            cur = cfg_get()
+            per = max(0, min(MAX_ADS, num(body.get("per_link"), cur.get("per_link", 1))))
+            dur = body.get("dur", cur.get("dur", DUR_DEF))
+            dur = max(DUR_MIN, min(DUR_MAX, num(dur, DUR_DEF)))
+            kv(["SET", "cfg", json.dumps({"per_link": per, "dur": dur})])
+            return self._json({"ok": True, "cfg": {"per_link": per, "dur": dur}})
 
         if act == "set_link_ads":
             if not has_kv():
@@ -1660,6 +1837,48 @@ class handler(BaseHTTPRequestHandler):
             except Exception:
                 return self._json({"error": "مقدرتش أحفظ التعديل، جرب تاني"}, 500)
             return self._json({"ok": True})
+
+        if act == "storage":
+            if not has_blob():
+                return self._json({"error": "التخزين مش متظبط"}, 503)
+            now = int(time.time())
+            cached = None
+            if not body.get("force"):
+                r = kv(["GET", "stm"])
+                raw = r[0].get("result") if r else None
+                if raw:
+                    try:
+                        c = json.loads(raw)
+                        if isinstance(c, dict) and now - num(c.get("t")) < 300:
+                            cached = c
+                    except Exception:
+                        cached = None
+            if cached is None:
+                used = 0
+                count = 0
+                cursor = ""
+                for _ in range(8):
+                    u = _blob_base() + "?limit=1000"
+                    if cursor:
+                        u += "&cursor=" + urllib.parse.quote(cursor)
+                    try:
+                        req = urllib.request.Request(u, headers=_blob_auth())
+                        with urllib.request.urlopen(req, timeout=12) as rr:
+                            j = json.loads(rr.read() or b"{}")
+                    except Exception:
+                        return self._json({"error": "مقدرتش أقرا مساحة التخزين"}, 500)
+                    for b in j.get("blobs") or []:
+                        used += num(b.get("size"))
+                        count += 1
+                    cursor = str(j.get("cursor") or "")
+                    if not cursor:
+                        break
+                cached = {"t": now, "used": used, "count": count}
+                kv(["SET", "stm", json.dumps(cached)])
+            used = num(cached.get("used"))
+            return self._json({"ok": True, "used": used, "count": num(cached.get("count")),
+                               "limit": STORE_LIMIT,
+                               "pct": round(used * 100.0 / STORE_LIMIT, 1)})
 
         if act == "list":
             items = []
