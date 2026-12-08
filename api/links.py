@@ -867,7 +867,7 @@ def _is_private_ip(ip):
 def _ip_flags(ip):
     """Returns (proxy, hosting, ok). Cached per IP for a day."""
     if _is_private_ip(ip):
-        return False, False, True
+        return False, False, True, ""
     key = "ipf:" + hashlib.sha256(("f1:" + ip).encode()).hexdigest()[:20]
     try:
         r = kv(["GET", key])
@@ -875,27 +875,45 @@ def _ip_flags(ip):
         if raw:
             d = json.loads(raw)
             if isinstance(d, dict) and num(d.get("ts")) and int(time.time()) - num(d.get("ts")) < IPF_TTL:
-                return bool(d.get("p")), bool(d.get("h")), True
+                return bool(d.get("p")), bool(d.get("h")), True, str(d.get("a") or "")
     except Exception:
         pass
     try:
-        u = ("http://ip-api.com/json/%s?fields=status,proxy,hosting" % urllib.parse.quote(ip))
+        u = ("http://ip-api.com/json/%s?fields=status,proxy,hosting,as" % urllib.parse.quote(ip))
         req = urllib.request.Request(u, headers={"User-Agent": "alrayan-links/1.0"})
         with urllib.request.urlopen(req, timeout=3) as resp:
             d = json.loads(resp.read() or b"{}")
         if isinstance(d, dict) and str(d.get("status")) == "success":
             p = bool(d.get("proxy"))
             h = bool(d.get("hosting"))
+            a = str(d.get("as") or "")[:60]
             try:
-                kv(["SET", key, json.dumps({"p": p, "h": h, "ts": int(time.time())})])
+                kv(["SET", key, json.dumps({"p": p, "h": h, "a": a, "ts": int(time.time())})])
             except Exception:
                 pass
-            return p, h, True
+            return p, h, True, a
         if isinstance(d, dict) and str(d.get("status")) == "fail":
-            return False, False, False
+            return False, False, False, ""
     except Exception:
         pass
     return False, False, False
+
+def _wl_ok(ip, asn):
+    try:
+        r = kv(["GET", "wl"])
+        raw = r[0].get("result") if r else None
+        d = json.loads(raw) if raw else {}
+        if not isinstance(d, dict):
+            return False
+        if ip in [str(x) for x in (d.get("ips") or [])]:
+            return True
+        code_as = (asn or "").split(" ")[0].strip().upper()
+        if code_as and code_as in [str(x).strip().upper() for x in (d.get("as") or [])]:
+            return True
+    except Exception:
+        pass
+    return False
+
 
 def record_visit(handler, code):
     """Returns (counted: bool, reason: str, visitor_id: str)."""
@@ -909,6 +927,7 @@ def record_visit(handler, code):
         new_vid = True
     reason = ""
     flagged = ""
+    asn_tag = ""
     if not ua or BOT_RE.search(ua):
         reason = "bot"
     elif ip in _owner_ips():
@@ -924,9 +943,10 @@ def record_visit(handler, code):
         if prev and now - prev < VISIT_WINDOW:
             reason = "dup"
         else:
-            pr, ho, okf = _ip_flags(ip)
-            if okf and (pr or ho):
+            pr, ho, okf, asn = _ip_flags(ip)
+            if okf and (pr or ho) and not _wl_ok(ip, asn):
                 reason = "vpn"
+                asn_tag = asn
             elif not okf:
                 flagged = "unverified"
     counted = reason == ""
@@ -944,6 +964,8 @@ def record_visit(handler, code):
         if not isinstance(log, list):
             log = []
         entry = {"t": int(time.time()), "c": code, "i": _ip_tag(ip), "k": 1 if counted else 0, "r": reason}
+        if asn_tag:
+            entry["as"] = asn_tag
         if flagged:
             entry["f"] = flagged
         log.append(entry)
@@ -1335,11 +1357,14 @@ class handler(BaseHTTPRequestHandler):
             return self._out(404, page_msg("اللينك ده مش موجود", "يمكن اللينك اتكتب غلط، أو صاحبه مسحه."))
         link = None
         visitor = ""
+        _blocked_reason = ""
         if has_kv():
             link = link_get(code)
             if link:
                 try:
                     _c, _r, visitor = record_visit(self, code)
+                    if not _c:
+                        _blocked_reason = _r
                 except Exception:
                     pass
         else:
@@ -1347,6 +1372,9 @@ class handler(BaseHTTPRequestHandler):
             link = {"u": u} if u else None
         if not link:
             return self._out(404, page_msg("اللينك ده مش موجود", "يمكن اللينك اتكتب غلط، أو صاحبه مسحه."))
+        if _blocked_reason == "vpn":
+            return self._out(403, page_msg("اللينك مش متاح من الشبكة دي",
+                                          "يبدو إنك داخل من VPN أو بروكسي أو شبكة استضافة. اقفل الـVPN وجرب تاني."))
         target = clean_url(link.get("u"))
         if not target:
             return self._out(404, page_msg("اللينك ده مش موجود", "يمكن اللينك اتكتب غلط، أو صاحبه مسحه."))
