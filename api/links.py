@@ -303,6 +303,17 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-sh
   </div>
 
   <div class="card">
+    <h2>💸 السحب والأرباح</h2>
+    <label for="mn_cpm">سعر الألف زيارة (جنيه)</label>
+    <input id="mn_cpm" type="number" inputmode="numeric" min="1" step="1" value="15">
+    <label for="mn_min">أقل مبلغ سحب (جنيه)</label>
+    <input id="mn_min" type="number" inputmode="numeric" min="1" step="1" value="50">
+    <button class="btn g" id="mn_save" style="margin-top:10px">حفظ الأرقام</button>
+    <p class="msg" id="mn_m"></p>
+    <div id="wd_list" style="margin-top:6px"><p class="msg" style="color:#9a9aa5">جاري التحميل…</p></div>
+  </div>
+
+  <div class="card">
     <h2>🛡️ حجب الـVPN</h2>
     <p class="msg" style="color:#9a9aa5;margin:0 0 6px">القائمة محفوظة جوه المشروع، والمطابقة بتحصل على السيرفر من غير أي خدمة برة. حدّثها كل فترة.</p>
     <p class="msg" id="vp_txt" style="color:#b9b9c4;margin:0">جاري التحميل…</p>
@@ -478,6 +489,34 @@ $("n_add").onclick=async()=>{
   $("n_m").className="msg ok";$("n_m").textContent="✅ اتضاف";$("n_ip").value="";loadNet();
 };
 
+async function loadMoney(){
+  let d={};try{d=await api("wd_list");}catch(e){d={error:"مش عارف أجيب الطلبات"};}
+  if(d.error){$("wd_list").innerHTML='<p class="msg err">❌ '+esc(d.error)+'</p>';return;}
+  $("mn_cpm").value=d.cpm;$("mn_min").value=d.minwd;
+  const I=d.items||[];
+  if(!I.length){$("wd_list").innerHTML='<p class="msg" style="color:#9a9aa5">مفيش طلبات سحب.</p>';return;}
+  $("wd_list").innerHTML='<div style="font-size:13px;color:#f5c542;margin:8px 0 2px">طلبات السحب</div>'+I.map(w=>{
+    const st=w.status==="paid"?'<span class="badge" style="color:#8fe0a5;border-color:rgba(143,224,165,.5)">اتحول</span>':(w.status==="rejected"?'<span class="badge" style="color:#ff8f8f">مرفوض</span>':'<span class="badge" style="color:#f5c542">قيد المراجعة</span>');
+    const btns=w.status==="pending"?('<button data-wd="'+esc(w.id)+'" data-a="pay" style="font:inherit;font-size:12px;padding:5px 10px;border-radius:9px;border:1px solid #2f5a35;background:#1d1d23;color:#8fe0a5;cursor:pointer">تم التحويل</button> <button data-wd="'+esc(w.id)+'" data-a="reject" style="font:inherit;font-size:12px;padding:5px 10px;border-radius:9px;border:1px solid #5a2b2b;background:#1d1d23;color:#ff9b9b;cursor:pointer">رفض</button>'):'';
+    return '<div style="border-top:1px solid #24242b;padding:8px 0"><div style="font-size:14px"><b style="color:#f5c542">'+esc(w.amount)+' جنيه</b> · '+esc(w.accname||"")+'</div><div style="font-size:12px;color:#b9b9c4;direction:ltr;text-align:left">'+esc(w.phone||"")+'</div><div style="font-size:11px;color:#8a8a96">'+esc(w.name||"")+' · '+esc(w.when||"")+'</div><div style="margin-top:6px;display:flex;gap:8px;align-items:center">'+st+btns+'</div></div>';
+  }).join("");
+}
+$("wd_list").onclick=async e=>{
+  const b=e.target.closest("button[data-wd]");if(!b)return;
+  const a=b.dataset.a==="pay"?"wd_pay":"wd_reject";
+  if(a==="wd_pay"&&!confirm("أكد إنك حوّلت المبلغ على فودافون كاش؟"))return;
+  if(a==="wd_reject"&&!confirm("ترفض الطلب ده؟"))return;
+  const d=await api(a,{id:b.dataset.wd});
+  if(d.error){alert(d.error);return;}
+  loadMoney();
+};
+$("mn_save").onclick=async()=>{
+  const cpm=$("mn_cpm").value.trim(),minwd=$("mn_min").value.trim();
+  const d=await api("set_money",{cpm:cpm,minwd:minwd});
+  if(d.error){$("mn_m").className="msg err";$("mn_m").textContent="❌ "+d.error;return;}
+  $("mn_m").className="msg ok";$("mn_m").textContent="✅ اتحفظ: "+d.cpm+" جنيه للألف · أقل سحب "+d.minwd;
+};
+
 async function loadVpn(){
   let d={};try{d=await api("vpn_status");}catch(e){d={error:"مش عارف أجيب الحالة"};}
   if(d.error){$("vp_txt").className="msg err";$("vp_txt").textContent="❌ "+d.error;return;}
@@ -524,7 +563,7 @@ async function login(){
   if(d.error){PW="";$("le").textContent="❌ "+d.error;return;}
   $("login").classList.add("hide");$("app").classList.remove("hide");
   if(d.storage===false){$("storage").className="badge off";$("storage").textContent="التخزين لسه مش متظبط";}
-  loadAds();load();loadStorage(false);loadNet();loadVpn();
+  loadAds();load();loadStorage(false);loadNet();loadVpn();loadMoney();
 }
 function compress(file){
   return new Promise((res,rej)=>{
@@ -653,6 +692,226 @@ $("list").onclick=async e=>{
 $("go").onclick=login;
 $("pw").onkeydown=e=>{if(e.key==="Enter")login();};
 </script></body></html>
+'''
+
+PUB_HTML = r'''<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0b0d">
+<title>حسابي | الريان لينك</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Cairo,system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#0b0b0d;color:#f2f2f4;line-height:1.85;min-height:100vh;
+background-image:radial-gradient(circle at 50% -10%,rgba(245,197,66,.18),transparent 55%)}
+header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #1f1f25}
+header b{color:#f5c542;font-size:17px}
+header .sp{flex:1}
+header a,header button{color:#b9b9c4;text-decoration:none;font-size:13px;border:1px solid #35353e;padding:6px 12px;border-radius:10px;background:none;font-family:inherit;cursor:pointer}
+main{max-width:620px;margin:0 auto;padding:22px 16px 40px}
+h1{font-size:25px;line-height:1.4;margin:0 0 6px;color:#fff}
+h1 span{color:#f5c542}
+.sub{color:#9a9aa5;font-size:14px;margin:0 0 16px}
+.card{background:#141418;border:1px solid #2a2a31;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+label{display:block;font-size:13px;color:#b9b9c4;margin:10px 0 4px}
+input{display:block;width:100%;font:inherit;font-size:15px;padding:13px;background:#0e0e12;color:#f2f2f4;border:1px solid #35353e;border-radius:12px}
+input:focus{outline:none;border-color:#f5c542;box-shadow:0 0 0 3px rgba(245,197,66,.15)}
+.btn{display:block;width:100%;margin-top:14px;background:linear-gradient(135deg,#f5c542,#d9a520);color:#171410;font:inherit;font-weight:900;font-size:17px;padding:15px;border:0;border-radius:14px;cursor:pointer}
+.btn:disabled{opacity:.6;cursor:default}
+.btn.g{background:#1d1d23;color:#f5c542;border:1px solid #3a3a44;font-weight:700;font-size:14px;padding:11px}
+.msg{font-size:14px;margin:10px 0 0;min-height:22px}
+.err{color:#ff8f8f}.ok{color:#8fe0a5}
+.hide{display:none!important}
+.bal{background:linear-gradient(135deg,#1b1b12,#141418);border:1px solid rgba(245,197,66,.45)}
+.bal .n{font-size:34px;font-weight:900;color:#f5c542;line-height:1.2;direction:ltr;text-align:right}
+.bal .l{font-size:12px;color:#9a9aa5}
+.stats{display:flex;gap:10px;margin-top:12px}
+.stats div{flex:1;background:#0e0e12;border:1px solid #2a2a31;border-radius:12px;padding:9px;text-align:center}
+.stats b{display:block;font-size:19px;color:#fff;direction:ltr}
+.stats span{font-size:11px;color:#9a9aa5}
+.item{border-top:1px solid #24242b;padding:10px 0}
+.item:first-child{border-top:0}
+.item .lnk{display:block;direction:ltr;text-align:left;font-size:14px;color:#f5c542;word-break:break-all;text-decoration:none}
+.item .tgt{font-size:11px;color:#8a8a96;word-break:break-all;direction:ltr;text-align:left}
+.item .v{font-size:12px;color:#b9b9c4}
+.badge{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid #3a3a44;color:#b9b9c4}
+.badge.p{color:#f5c542;border-color:rgba(245,197,66,.5)}
+.badge.ok{color:#8fe0a5;border-color:rgba(143,224,165,.5)}
+.badge.no{color:#ff8f8f;border-color:rgba(255,143,143,.5)}
+h2{font-size:16px;margin:0 0 8px;color:#fff}
+.tip{font-size:12px;color:#9a9aa5;margin:6px 0 0}
+a.big{color:#f5c542;text-decoration:none;font-weight:700}
+</style></head><body>
+<header><b>الريان لينك</b><span class="sp"></span>
+  <a href="/">الرئيسية</a>
+  <button id="out" class="hide">خروج</button>
+</header>
+<main>
+
+<div id="v_join" class="hide">
+  <h1>ابدأ تكسب من لينكاتك</h1>
+  <p class="sub">سجّل حساب، اعمل لينك مختصر، وكل زيارة محسوبة بتتحسب في رصيدك.</p>
+  <div class="card">
+    <label for="j_n">الاسم</label>
+    <input id="j_n" autocomplete="name" placeholder="اسمك">
+    <label for="j_p">رقم الموبايل</label>
+    <input id="j_p" type="tel" inputmode="numeric" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx">
+    <label for="j_w">كلمة السر</label>
+    <input id="j_w" type="password" autocomplete="new-password" placeholder="6 حروف على الأقل">
+    <button class="btn" id="j_go">سجّل وابدأ</button>
+    <p class="msg" id="j_m"></p>
+    <p class="tip">عندك حساب؟ <a class="big" href="/login">دخول</a></p>
+  </div>
+</div>
+
+<div id="v_login" class="hide">
+  <h1>دخول حسابك</h1>
+  <p class="sub">شوف زياراتك ورصيدك واطلب سحب.</p>
+  <div class="card">
+    <label for="l_p">رقم الموبايل</label>
+    <input id="l_p" type="tel" inputmode="numeric" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx">
+    <label for="l_w">كلمة السر</label>
+    <input id="l_w" type="password" autocomplete="current-password">
+    <button class="btn" id="l_go">دخول</button>
+    <p class="msg" id="l_m"></p>
+    <p class="tip">مفيش حساب؟ <a class="big" href="/join">سجّل دلوقتي</a></p>
+  </div>
+</div>
+
+<div id="v_me" class="hide">
+  <h1>أهلاً <span id="m_name"></span></h1>
+  <p class="sub" id="m_ph" dir="ltr" style="text-align:right"></p>
+  <div class="card bal">
+    <div class="l">رصيدك الحالي</div>
+    <div class="n"><span id="m_bal">0</span> جنيه</div>
+    <div class="stats">
+      <div><b id="m_vis">0</b><span>زيارة محسوبة</span></div>
+      <div><b id="m_cnt">0</b><span>لينك</span></div>
+      <div><b id="m_cpm">15</b><span>جنيه / 1000 زيارة</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>اعمل لينك جديد</h2>
+    <label for="m_u">اللينك الطويل</label>
+    <input id="m_u" dir="ltr" style="text-align:left" placeholder="https://example.com/page">
+    <label for="m_c">اسم مختصر (اختياري)</label>
+    <input id="m_c" dir="ltr" style="text-align:left" placeholder="مثال: ahmed1">
+    <button class="btn g" id="m_new">اعمل اللينك</button>
+    <p class="msg" id="m_nm"></p>
+  </div>
+
+  <div class="card">
+    <h2>لينكاتك</h2>
+    <div id="m_links"><p class="tip">جاري التحميل…</p></div>
+  </div>
+
+  <div class="card">
+    <h2>طلب سحب</h2>
+    <p class="tip">التحويل فودافون كاش. أقل مبلغ <span id="m_min">50</span> جنيه.</p>
+    <label for="w_a">المبلغ بالجنيه</label>
+    <input id="w_a" type="number" inputmode="numeric" min="0" step="1" dir="ltr" style="text-align:left">
+    <label for="w_p">رقم فودافون كاش</label>
+    <input id="w_p" type="tel" inputmode="numeric" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx">
+    <label for="w_n">الاسم المسجل على المحفظة</label>
+    <input id="w_n" placeholder="الاسم زي ما هو في المحفظة">
+    <button class="btn g" id="w_go">ابعت طلب السحب</button>
+    <p class="msg" id="w_m"></p>
+  </div>
+
+  <div class="card">
+    <h2>طلبات السحب</h2>
+    <div id="m_wds"><p class="tip">مفيش طلبات.</p></div>
+  </div>
+</div>
+
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function api(a,extra){
+  const r=await fetch("/api/pub",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({action:a},extra||{}))});
+  let d={};try{d=await r.json();}catch(e){d={error:"مش عارف أوصل للسيرفر"};}
+  return d;
+}
+function show(v){["v_join","v_login","v_me"].forEach(x=>$(x).classList.add("hide"));$(v).classList.remove("hide");}
+function money(n){const x=Number(n||0);return (Math.round(x*100)/100).toFixed(2).replace(/\.00$/,"");}
+function wdBadge(s){
+  if(s==="paid")return '<span class="badge ok">اتحول</span>';
+  if(s==="rejected")return '<span class="badge no">مرفوض</span>';
+  return '<span class="badge p">قيد المراجعة</span>';
+}
+function renderMe(d){
+  show("v_me");$("out").classList.remove("hide");
+  $("m_name").textContent=d.name||"";
+  $("m_ph").textContent=d.phone||"";
+  $("m_bal").textContent=money(d.balance);
+  $("m_vis").textContent=d.visits||0;
+  $("m_cnt").textContent=(d.links||[]).length;
+  $("m_cpm").textContent=d.cpm||15;
+  $("m_min").textContent=d.minwd||50;
+  const L=d.links||[];
+  $("m_links").innerHTML=L.length?L.map(x=>'<div class="item"><a class="lnk" href="'+esc(x.short)+'" target="_blank" rel="noopener">'+esc(x.short)+'</a><div class="tgt">'+esc(x.u)+'</div><div class="v">'+x.visits+' زيارة · '+money(x.earn)+' جنيه</div></div>').join(""):'<p class="tip">لسه مفيش لينكات. اعمل أول لينك من فوق.</p>';
+  const W=d.wds||[];
+  $("m_wds").innerHTML=W.length?W.map(w=>'<div class="item"><div class="v">'+money(w.amount)+' جنيه · '+esc(w.phone)+' · '+esc(w.name)+'</div><div>'+wdBadge(w.status)+' <span class="badge">'+esc(w.when)+'</span></div></div>').join(""):'<p class="tip">مفيش طلبات.</p>';
+}
+async function loadMe(){
+  const d=await api("me");
+  if(d.error){show("v_login");return;}
+  renderMe(d);
+}
+$("j_go").onclick=async()=>{
+  $("j_m").textContent="";
+  const name=$("j_n").value.trim(),phone=$("j_p").value.trim(),pw=$("j_w").value;
+  if(!name||!phone||!pw){$("j_m").className="msg err";$("j_m").textContent="املا كل الخانات";return;}
+  $("j_go").disabled=true;
+  const d=await api("signup",{name:name,phone:phone,password:pw});
+  $("j_go").disabled=false;
+  if(d.error){$("j_m").className="msg err";$("j_m").textContent=d.error;return;}
+  location.href="/me";
+};
+$("l_go").onclick=async()=>{
+  $("l_m").textContent="";
+  const phone=$("l_p").value.trim(),pw=$("l_w").value;
+  if(!phone||!pw){$("l_m").className="msg err";$("l_m").textContent="املا كل الخانات";return;}
+  $("l_go").disabled=true;
+  const d=await api("login",{phone:phone,password:pw});
+  $("l_go").disabled=false;
+  if(d.error){$("l_m").className="msg err";$("l_m").textContent=d.error;return;}
+  location.href="/me";
+};
+$("out").onclick=async()=>{await api("logout");location.href="/login";};
+$("m_new").onclick=async()=>{
+  $("m_nm").textContent="";
+  const u=$("m_u").value.trim(),c=$("m_c").value.trim();
+  if(!u){$("m_nm").className="msg err";$("m_nm").textContent="اكتب اللينك";return;}
+  $("m_new").disabled=true;
+  const d=await api("link_new",{url:u,name:c});
+  $("m_new").disabled=false;
+  if(d.error){$("m_nm").className="msg err";$("m_nm").textContent=d.error;return;}
+  $("m_nm").className="msg ok";$("m_nm").textContent="اتعمل: "+d.short;
+  $("m_u").value="";$("m_c").value="";
+  loadMe();
+};
+$("w_go").onclick=async()=>{
+  $("w_m").textContent="";
+  const a=$("w_a").value.trim(),p=$("w_p").value.trim(),n=$("w_n").value.trim();
+  if(!a||!p||!n){$("w_m").className="msg err";$("w_m").textContent="املا كل الخانات";return;}
+  $("w_go").disabled=true;
+  const d=await api("wd_new",{amount:a,phone:p,name:n});
+  $("w_go").disabled=false;
+  if(d.error){$("w_m").className="msg err";$("w_m").textContent=d.error;return;}
+  $("w_m").className="msg ok";$("w_m").textContent="وصل الطلب، هنراجعه ونحول على فودافون كاش.";
+  $("w_a").value="";loadMe();
+};
+(async function(){
+  const p=location.pathname.replace(/\/+$/,"");
+  if(p==="/join"){show("v_join");return;}
+  if(p==="/login"){show("v_login");return;}
+  loadMe();
+})();
+</script>
+</body></html>
 '''
 
 DEFAULT_ADS = [{
@@ -1456,7 +1715,7 @@ def ads_all():
 
 
 def cfg_get():
-    out = {"per_link": 1, "dur": DUR_DEF}
+    out = {"per_link": 1, "dur": DUR_DEF, "cpm": 15, "minwd": 50}
     if has_kv():
         r = kv(["GET", "cfg"])
         if r and r[0].get("result"):
@@ -1467,6 +1726,8 @@ def cfg_get():
             if isinstance(c, dict):
                 out["per_link"] = max(0, min(MAX_ADS, num(c.get("per_link"), 1)))
                 out["dur"] = max(DUR_MIN, min(DUR_MAX, num(c.get("dur"), DUR_DEF)))
+                out["cpm"] = max(1, min(1000, num(c.get("cpm"), 15)))
+                out["minwd"] = max(1, min(100000, num(c.get("minwd"), 50)))
     return out
 
 
@@ -1689,6 +1950,140 @@ def page_step(code, ads, i):
             .replace("__TOTAL__", str(dur * 1000)))
 
 
+PUB_SESS_TTL = 30 * 86400
+
+
+def _counter(key):
+    try:
+        r = kv(["GET", key])
+        return num(r[0].get("result") if r else 0)
+    except Exception:
+        return 0
+
+
+def _pub_put(rec):
+    kv(["SET", "pub:" + rec["id"], json.dumps(rec, ensure_ascii=False)])
+
+
+def _pub_get(pid):
+    if not pid:
+        return None
+    try:
+        r = kv(["GET", "pub:" + pid])
+        raw = r[0].get("result") if r else None
+        d = json.loads(raw) if raw else None
+        return d if isinstance(d, dict) and d.get("id") else None
+    except Exception:
+        return None
+
+
+def _pub_by_phone(ph):
+    try:
+        r = kv(["GET", "pubph:" + ph])
+        pid = r[0].get("result") if r else None
+        return _pub_get(str(pid)) if pid else None
+    except Exception:
+        return None
+
+
+def _pub_pw_ok(rec, pw):
+    try:
+        salt, h = str(rec.get("pw") or "").split("$", 1)
+    except Exception:
+        return False
+    return hmac.compare_digest(pw_hash(pw, salt).split("$", 1)[1].encode(), h.encode())
+
+
+def _pub_of(handler):
+    tok = _cookie(handler.headers, "pz")
+    if not tok or not re.fullmatch(r"[a-f0-9]{16,64}", tok):
+        return None
+    try:
+        r = kv(["GET", "psess:" + tok])
+        pid = r[0].get("result") if r else None
+        if not pid:
+            return None
+        kv(["EXPIRE", "psess:" + tok, str(PUB_SESS_TTL)])
+    except Exception:
+        return None
+    return _pub_get(str(pid))
+
+
+def _pub_new_session(handler, pid):
+    tok = secrets.token_hex(16)
+    kv(["SET", "psess:" + tok, pid], ["EXPIRE", "psess:" + tok, str(PUB_SESS_TTL)])
+    handler._setc = getattr(handler, "_setc", [])
+    handler._setc.append(("pz=%s; Max-Age=%d; Path=/; HttpOnly; SameSite=Lax" % (tok, PUB_SESS_TTL), 0))
+
+
+def _pub_clear_session(handler):
+    tok = _cookie(handler.headers, "pz")
+    if tok:
+        try:
+            kv(["DEL", "psess:" + tok])
+        except Exception:
+            pass
+    handler._setc = getattr(handler, "_setc", [])
+    handler._setc.append(("pz=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax", 0))
+
+
+def _wd_all():
+    try:
+        r = kv(["GET", "wdall"])
+        raw = r[0].get("result") if r else None
+        ids = json.loads(raw) if raw else []
+    except Exception:
+        ids = []
+    if not isinstance(ids, list):
+        ids = []
+    out = []
+    for wid in ids[-400:]:
+        try:
+            r2 = kv(["GET", "wd:" + str(wid)])
+            raw2 = r2[0].get("result") if r2 else None
+            d = json.loads(raw2) if raw2 else None
+            if isinstance(d, dict) and d.get("id"):
+                out.append(d)
+        except Exception:
+            continue
+    return out
+
+
+def _pub_summary(pub, host=""):
+    m = cfg_get()
+    links = []
+    visits = 0
+    for rec in link_list():
+        if str(rec.get("o") or "") != str(pub.get("id")):
+            continue
+        code = str(rec.get("code") or "")
+        v = _counter("vok:" + code)
+        visits += v
+        links.append({"code": code, "u": rec.get("u", ""), "visits": v,
+                      "short": (host.rstrip("/") + "/l/" + code) if host else ("/l/" + code),
+                      "earn": round(v * m["cpm"] / 1000.0, 2)})
+    links.sort(key=lambda x: -x["visits"])
+    earn = round(visits * m["cpm"] / 1000.0, 2)
+    wds = [w for w in _wd_all() if str(w.get("pub")) == str(pub.get("id"))]
+    held = sum(num(w.get("amount"), 0) for w in wds if str(w.get("status")) in ("pending", "paid"))
+    wds.sort(key=lambda x: -num(x.get("t"), 0))
+    return {"ok": True, "name": pub.get("name", ""), "phone": pub.get("ph", ""),
+            "cpm": m["cpm"], "minwd": m["minwd"], "visits": visits, "links": links,
+            "earn": earn, "balance": round(earn - held, 2),
+            "wds": [{"amount": w.get("amount"), "status": w.get("status"),
+                     "phone": w.get("phone"), "name": w.get("accname") or w.get("name"),
+                     "when": time.strftime("%Y-%m-%d", time.localtime(num(w.get("t"), 0)))}
+                    for w in wds[:20]]}
+
+
+def _clean_phone(v):
+    return re.sub(r"[^0-9]", "", str(v or ""))[:15]
+
+
+def _phone_ok(ph):
+    return bool(re.fullmatch(r"01[0125][0-9]{8}", ph))
+
+
 def page_msg(title, text, btn="الرئيسية", href="/"):
     return """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1717,6 +2112,9 @@ class handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Length", str(len(b)))
+        for ck in (getattr(self, "_setc", None) or []):
+            self.send_header("Set-Cookie", ck[0])
+        self._setc = []
         self.end_headers()
         self.wfile.write(b)
 
@@ -1731,6 +2129,8 @@ class handler(BaseHTTPRequestHandler):
             return self._out(200, INDEX_HTML)
         if path in ("/admin", "/admin.html"):
             return self._out(200, ADMIN_HTML)
+        if path in ("/join", "/login", "/me"):
+            return self._out(200, PUB_HTML)
         if path.startswith("/i/"):
             name = path[3:]
             if re.match(r"^ads/[a-f0-9]{6,32}\.(jpg|png|mp4|webm)$", name) and has_blob():
@@ -1885,8 +2285,125 @@ class handler(BaseHTTPRequestHandler):
             return self._json({"error": "مقدرتش أرفع الجزء، جرب تاني"}, 500)
         return self._json({"ok": True, "n": idx})
 
+    def _api_pub(self):
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+            body = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 900000 else {}
+            if not isinstance(body, dict):
+                body = {}
+        except Exception:
+            return self._json({"error": "طلب غير صالح"}, 400)
+        act = str(body.get("action") or "")
+        if not has_kv() and not has_blob():
+            return self._json({"error": "الخدمة مش متظبطة دلوقتي، جرب بعد شوية"}, 503)
+        host = "https://" + (self.headers.get("Host") or "alrayan-links.vercel.app")
+
+        if act == "signup":
+            name = " ".join(str(body.get("name") or "").split())[:40]
+            ph = _clean_phone(body.get("phone"))
+            pw = str(body.get("password") or "")
+            if len(name) < 2:
+                return self._json({"error": "اكتب اسمك"}, 400)
+            if not _phone_ok(ph):
+                return self._json({"error": "رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015"}, 400)
+            if len(pw) < 6:
+                return self._json({"error": "كلمة السر 6 حروف على الأقل"}, 400)
+            if _pub_by_phone(ph):
+                return self._json({"error": "الرقم ده متسجل قبل كده، جرّب تدخل"}, 409)
+            rec = {"id": secrets.token_hex(6), "name": name, "ph": ph,
+                   "pw": pw_hash(pw), "t": int(time.time()), "on": True}
+            _pub_put(rec)
+            kv(["SET", "pubph:" + ph, rec["id"]])
+            _pub_new_session(self, rec["id"])
+            return self._json(_pub_summary(rec, host))
+
+        if act == "login":
+            ph = _clean_phone(body.get("phone"))
+            pw = str(body.get("password") or "")
+            rec = _pub_by_phone(ph)
+            if not rec or not _pub_pw_ok(rec, pw):
+                return self._json({"error": "الرقم أو كلمة السر غلط"}, 401)
+            _pub_new_session(self, rec["id"])
+            return self._json(_pub_summary(rec, host))
+
+        if act == "logout":
+            _pub_clear_session(self)
+            return self._json({"ok": True})
+
+        pub = _pub_of(self)
+        if not pub:
+            return self._json({"error": "مش مسجل دخول"}, 401)
+
+        if act == "me":
+            return self._json(_pub_summary(pub, host))
+
+        if act == "link_new":
+            url = clean_url(body.get("url"))
+            if not url:
+                return self._json({"error": "اكتب لينك صحيح يبدأ بـ http أو https"}, 400)
+            want = str(body.get("name") or "").strip()
+            if want and not CODE_RE.match(want):
+                return self._json({"error": "الاسم المختصر من 3 لـ 40 حرف إنجليزي أو رقم"}, 400)
+            if want and want.lower() in RESERVED:
+                return self._json({"error": "الاسم ده محجوز، اختار اسم تاني"}, 409)
+            if want and link_get(want) is not None:
+                return self._json({"error": "الاسم ده مستخدم قبل كده"}, 409)
+            code = want
+            if not code:
+                for _ in range(8):
+                    c = "".join(secrets.choice("abcdefghijkmnpqrstuvwxyz23456789") for _ in range(6))
+                    if link_get(c) is None:
+                        code = c
+                        break
+            if not code:
+                return self._json({"error": "معرفتش أعمل لينك، جرب تاني"}, 500)
+            rec = {"u": url, "t": int(time.time()), "v": 0, "o": pub["id"]}
+            try:
+                link_put(code, rec)
+            except Exception:
+                return self._json({"error": "معرفتش أعمل لينك، جرب تاني"}, 500)
+            return self._json({"ok": True, "code": code, "short": host + "/l/" + code})
+
+        if act == "wd_new":
+            m = cfg_get()
+            amt = round(num(body.get("amount"), 0), 2)
+            ph = _clean_phone(body.get("phone"))
+            nm = " ".join(str(body.get("name") or "").split())[:40]
+            if amt <= 0:
+                return self._json({"error": "اكتب المبلغ"}, 400)
+            if amt < m["minwd"]:
+                return self._json({"error": "أقل مبلغ سحب %s جنيه" % m["minwd"]}, 400)
+            if not _phone_ok(ph):
+                return self._json({"error": "رقم فودافون كاش لازم يكون 11 رقم ويبدأ بـ 010/011/012/015"}, 400)
+            if len(nm) < 3:
+                return self._json({"error": "اكتب الاسم المسجل على المحفظة"}, 400)
+            if any(str(w.get("pub")) == str(pub["id"]) and str(w.get("status")) == "pending" for w in _wd_all()):
+                return self._json({"error": "فيه طلب قيد المراجعة، استنى لما يتحول"}, 409)
+            s = _pub_summary(pub, host)
+            if amt > float(s.get("balance") or 0) + 0.001:
+                return self._json({"error": "المبلغ أكبر من رصيدك (%s جنيه)" % s.get("balance")}, 400)
+            wid = secrets.token_hex(5)
+            wd = {"id": wid, "pub": pub["id"], "name": pub.get("name", ""), "accname": nm,
+                  "amount": amt, "phone": ph, "t": int(time.time()), "status": "pending"}
+            kv(["SET", "wd:" + wid, json.dumps(wd, ensure_ascii=False)])
+            try:
+                r = kv(["GET", "wdall"])
+                raw = r[0].get("result") if r else None
+                ids = json.loads(raw) if raw else []
+                if not isinstance(ids, list):
+                    ids = []
+                ids.append(wid)
+                kv(["SET", "wdall", json.dumps(ids[-400:])])
+            except Exception:
+                pass
+            return self._json({"ok": True, "id": wid})
+
+        return self._json({"error": "طلب غير معروف"}, 400)
+
     def do_POST(self):
         _store_begin()
+        if urllib.parse.urlparse(self.path).path.rstrip("/") == "/api/pub":
+            return self._api_pub()
         ctype0 = (self.headers.get("Content-Type") or "").lower()
         if ctype0.startswith("application/octet-stream"):
             return self._upload_part()
@@ -2117,8 +2634,10 @@ class handler(BaseHTTPRequestHandler):
             per = max(0, min(MAX_ADS, num(body.get("per_link"), cur.get("per_link", 1))))
             dur = body.get("dur", cur.get("dur", DUR_DEF))
             dur = max(DUR_MIN, min(DUR_MAX, num(dur, DUR_DEF)))
-            kv(["SET", "cfg", json.dumps({"per_link": per, "dur": dur})])
-            return self._json({"ok": True, "cfg": {"per_link": per, "dur": dur}})
+            kv(["SET", "cfg", json.dumps({"per_link": per, "dur": dur,
+                                          "cpm": cur.get("cpm", 15), "minwd": cur.get("minwd", 50)})])
+            return self._json({"ok": True, "cfg": {"per_link": per, "dur": dur,
+                                                   "cpm": cur.get("cpm", 15), "minwd": cur.get("minwd", 50)}})
 
         if act == "set_link_ads":
             if not has_kv():
@@ -2441,6 +2960,41 @@ class handler(BaseHTTPRequestHandler):
             if re.fullmatch(r"[a-f0-9]{8,32}", sid):
                 _tmp_purge(sid)
             return self._json({"ok": True})
+
+        if act == "wd_list":
+            m = cfg_get()
+            items = []
+            for w in _wd_all():
+                items.append({"id": w.get("id"), "amount": w.get("amount"), "status": w.get("status"),
+                              "phone": w.get("phone"), "accname": w.get("accname"),
+                              "name": w.get("name"), "when": time.strftime("%Y-%m-%d %H:%M", time.localtime(num(w.get("t"), 0)))})
+            items.sort(key=lambda x: (0 if x["status"] == "pending" else 1, x["when"]), reverse=False)
+            return self._json({"ok": True, "items": items, "cpm": m["cpm"], "minwd": m["minwd"]})
+
+        if act in ("wd_pay", "wd_reject"):
+            wid = str(body.get("id") or "").strip()
+            if not re.fullmatch(r"[a-f0-9]{6,32}", wid):
+                return self._json({"error": "طلب غير صالح"}, 400)
+            try:
+                r = kv(["GET", "wd:" + wid])
+                raw = r[0].get("result") if r else None
+                w = json.loads(raw) if raw else None
+            except Exception:
+                w = None
+            if not isinstance(w, dict):
+                return self._json({"error": "الطلب مش موجود"}, 404)
+            w["status"] = "paid" if act == "wd_pay" else "rejected"
+            w["done"] = int(time.time())
+            kv(["SET", "wd:" + wid, json.dumps(w, ensure_ascii=False)])
+            return self._json({"ok": True, "status": w["status"]})
+
+        if act == "set_money":
+            cur = cfg_get()
+            cpm = max(1, min(1000, num(body.get("cpm"), cur.get("cpm", 15))))
+            minwd = max(1, min(100000, num(body.get("minwd"), cur.get("minwd", 50))))
+            kv(["SET", "cfg", json.dumps({"per_link": cur.get("per_link", 1), "dur": cur.get("dur", DUR_DEF),
+                                          "cpm": cpm, "minwd": minwd})])
+            return self._json({"ok": True, "cpm": cpm, "minwd": minwd})
 
         if act == "list":
             items = []
