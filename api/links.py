@@ -557,27 +557,25 @@ async function vidDirect(file){
   const st=await api("vstart",{size:file.size,type:file.type||"video/mp4"});
   if(st.error)throw new Error(st.error);
   const CH=st.chunk, N=st.parts;
-  for(let i=0;i<N;i++){
+  let done=0, next=0;
+  const one=i=>new Promise((res,rej)=>{
     const blk=file.slice(i*CH,Math.min((i+1)*CH,file.size));
-    await new Promise((res,rej)=>{
-      const x=new XMLHttpRequest();
-      x.open("POST","/api/links",true);
-      x.setRequestHeader("Content-Type","application/octet-stream");
-      x.setRequestHeader("X-Adm-Pw",PW);
-      x.setRequestHeader("X-Sid",st.sid);
-      x.setRequestHeader("X-Part",String(i));
-      x.upload.onprogress=function(ev){
-        if(ev.lengthComputable){$("a_vm").textContent="بنرفع… "+Math.round(((i*CH)+ev.loaded)*100/file.size)+"%";}
-      };
-      x.onload=function(){
-        if(x.status>=200&&x.status<300){res();return;}
-        let m="";try{m=(JSON.parse(x.responseText)||{}).error||"";}catch(e){}
-        rej(new Error(m||("فشل رفع الجزء "+(i+1)+" ("+x.status+")")));
-      };
-      x.onerror=function(){rej(new Error("الشبكة قطعت الرفع"));};
-      x.send(blk);
-    });
-  }
+    const x=new XMLHttpRequest();
+    x.open("POST","/api/links",true);
+    x.setRequestHeader("Content-Type","application/octet-stream");
+    x.setRequestHeader("X-Adm-Pw",PW);
+    x.setRequestHeader("X-Sid",st.sid);
+    x.setRequestHeader("X-Part",String(i));
+    x.onload=function(){
+      if(x.status>=200&&x.status<300){done++;$("a_vm").textContent="بنرفع… "+Math.round(done*100/N)+"%";res();return;}
+      let m="";try{m=(JSON.parse(x.responseText)||{}).error||"";}catch(e){}
+      rej(new Error(m||("فشل رفع الجزء "+(i+1)+" ("+x.status+")")));
+    };
+    x.onerror=function(){rej(new Error("الشبكة قطعت الرفع"));};
+    x.send(blk);
+  });
+  const worker=async()=>{while(next<N){const i=next++;await one(i);}};
+  await Promise.all([worker(),worker(),worker()]);
   const d=await api("vend",{sid:st.sid,size:file.size,parts:N,ctype:st.ctype});
   if(d.error)throw new Error(d.error);
   return d.url;
@@ -1074,7 +1072,7 @@ VPN_SOURCES = (
     "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt",
 )
 _VPN = {"starts": None, "ends": None, "ts": 0.0, "count": 0, "err": ""}
-VCHUNK = 3 * 1024 * 1024
+VCHUNK = 4 * 1024 * 1024
 VPN_REFRESH = 7 * 86400
 
 
