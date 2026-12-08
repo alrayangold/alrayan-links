@@ -257,7 +257,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-sh
       <label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" id="a_on" checked style="width:20px;height:20px"> الإعلان شغال</label>
       <label for="a_f">صورة الإعلان من الموبايل (كاميرا أو معرض)</label>
       <input id="a_f" type="file" accept="image/*">
-      <label for="a_v">فيديو الإعلان من الموبايل (اختياري، أقصى ٤ ميجا)</label>
+      <label for="a_v">فيديو الإعلان من الموبايل (اختياري، أقصى ٥٠ ميجا)</label>
       <input id="a_v" type="file" accept="video/mp4,video/webm,video/*">
       <p class="msg" id="a_vm" style="color:#9a9aa5;margin:6px 0 0">لو رفعت فيديو، هيشتغل تلقائي من غير صوت في الصفحة البينية، والزرار هيفضل مقفول لحد ما المدة تخلص.</p>
       <label for="a_yt">أو لينك فيديو يوتيوب «غير مدرج»</label>
@@ -511,23 +511,49 @@ $("a_f").onchange=async e=>{
     $("a_fm").className="msg err"; $("a_fm").textContent="❌ مقدرتش أرفع الصورة، جرب تاني";
   }
 };
+async function vidDirect(file){
+  const d=await api("vidtok",{size:file.size,type:file.type||"video/mp4"});
+  if(d.error)throw new Error(d.error);
+  await new Promise((res,rej)=>{
+    const x=new XMLHttpRequest();
+    x.open("PUT",d.base+"/?pathname="+encodeURIComponent(d.pathname),true);
+    x.setRequestHeader("authorization","Bearer "+d.token);
+    x.setRequestHeader("x-api-version","11");
+    x.setRequestHeader("x-content-type",d.ctype);
+    x.setRequestHeader("x-vercel-blob-access","private");
+    x.upload.onprogress=function(ev){if(ev.lengthComputable){$("a_vm").textContent="بنرفع… "+Math.round(ev.loaded*100/ev.total)+"%";}};
+    x.onload=function(){ if(x.status>=200&&x.status<300){res();} else {rej(new Error("فشل الرفع ("+x.status+")"));} };
+    x.onerror=function(){rej(new Error("الشبكة قطعت الرفع"));};
+    x.send(file);
+  });
+  return d.url;
+}
 $("a_v").onchange=async e=>{
   const f=e.target.files&&e.target.files[0]; if(!f) return;
-  const MAX=4*1024*1024;
+  const MAX=50*1024*1024;
   if(f.size>MAX){
     $("a_vm").className="msg err";
-    $("a_vm").textContent="❌ الفيديو "+((f.size/1048576).toFixed(1))+" ميجا، والأقصى ٤ ميجا. جرب فيديو أقصر.";
+    $("a_vm").textContent="❌ الفيديو "+((f.size/1048576).toFixed(1))+" ميجا، والأقصى ٥٠ ميجا. ارفعه على يوتيوب غير مدرج وحط اللينك فوق.";
     e.target.value=""; return;
   }
   $("a_vm").className="msg"; $("a_vm").textContent="بنرفع الفيديو…";
   try{
-    const r=await fetch("/api/links",{method:"POST",headers:{"Content-Type":f.type||"video/mp4","X-Adm-Pw":PW},body:f});
-    const d=await r.json();
-    if(d.error){$("a_vm").className="msg err"; $("a_vm").textContent="❌ "+d.error; return;}
-    ADVID=d.url; prev();
-    $("a_vm").className="msg ok"; $("a_vm").textContent="✅ الفيديو اترفع";
+    ADVID=await vidDirect(f); prev();
+    $("a_vm").className="msg ok"; $("a_vm").textContent="✅ الفيديو اترفع ("+((f.size/1048576).toFixed(1))+" ميجا)";
+    loadStorage(true);
   }catch(err){
-    $("a_vm").className="msg err"; $("a_vm").textContent="❌ مقدرتش أرفع الفيديو، جرب تاني";
+    if(f.size<=4*1024*1024){
+      try{
+        const r=await fetch("/api/links",{method:"POST",headers:{"Content-Type":f.type||"video/mp4","X-Adm-Pw":PW},body:f});
+        const d=await r.json();
+        if(d.error)throw new Error(d.error);
+        ADVID=d.url; prev();
+        $("a_vm").className="msg ok"; $("a_vm").textContent="✅ الفيديو اترفع";
+        loadStorage(true);
+        return;
+      }catch(e2){ err=e2; }
+    }
+    $("a_vm").className="msg err"; $("a_vm").textContent="❌ "+((err&&err.message)||"مقدرتش أرفع الفيديو");
   }
 };
 $("p_save").onclick=async()=>{
@@ -1975,6 +2001,37 @@ class handler(BaseHTTPRequestHandler):
             flush_store()
             return self._json({"ok": True, "restored": True, "score": best_score,
                                "versions": len(vs)})
+
+        if act == "vidtok":
+            if not has_blob():
+                return self._json({"error": "التخزين مش متظبط"}, 503)
+            size = num(body.get("size"), 0)
+            if size <= 0:
+                return self._json({"error": "ملف غير صالح"}, 400)
+            if size > VID_MAX:
+                return self._json({"error": "الفيديو أكبر من ٥٠ ميجا. ارفعه على يوتيوب (غير مدرج) وحط اللينك هنا."}, 413)
+            ct = str(body.get("type") or "video/mp4").lower().split(";")[0].strip()
+            if ct not in ("video/mp4", "video/webm", "video/quicktime"):
+                ct = "video/mp4"
+            ext = "webm" if ct == "video/webm" else "mp4"
+            path = "ads/%s.%s" % (secrets.token_hex(8), ext)
+            tok = blob_token()
+            parts = tok.split("_")
+            store_id = parts[3] if len(parts) > 3 else ""
+            if not store_id:
+                return self._json({"error": "إعداد التخزين ناقص"}, 500)
+            payload = {"pathname": path,
+                       "validUntil": int(time.time() * 1000) + 3600000,
+                       "maximumSizeInBytes": VID_MAX,
+                       "allowedContentTypes": [ct],
+                       "addRandomSuffix": False,
+                       "allowOverwrite": False}
+            pb = base64.b64encode(json.dumps(payload).encode()).decode()
+            sg = hmac.new(tok.encode(), pb.encode(), hashlib.sha256).hexdigest()
+            inner = base64.b64encode(("%s.%s" % (sg, pb)).encode()).decode()
+            return self._json({"ok": True, "pathname": path, "ctype": ct,
+                               "token": "vercel_blob_client_%s_%s" % (store_id, inner),
+                               "url": "/i/" + path, "base": _blob_base()})
 
         if act == "seed_ads":
             if not has_kv():
