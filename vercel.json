@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/l/:code", "destination": "/api/links?code=:code" },
+    { "source": "/admin", "destination": "/admin.html" },
+    { "source": "/links", "destination": "/index.html" }
+  ]
+}
