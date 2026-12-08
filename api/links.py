@@ -566,16 +566,45 @@ def _blob_write(doc):
         _BLOB["url"] = j["url"]
 
 
+_BLOB_VARIANT = {"i": 0, "err": ""}
+
+
+def _blob_headers_v(i, ctype):
+    base = {"authorization": "Bearer " + blob_token(), "x-api-version": "7"}
+    if i == 0:
+        base.update({"x-content-type": ctype, "x-add-random-suffix": "false", "x-allow-overwrite": "true"})
+        return base, ""
+    if i == 1:
+        base.update({"x-content-type": ctype, "x-add-random-suffix": "0", "x-allow-overwrite": "1"})
+        return base, ""
+    if i == 2:
+        base.update({"content-type": ctype, "x-add-random-suffix": "false", "x-allow-overwrite": "true"})
+        return base, ""
+    base.update({"x-content-type": ctype})
+    return base, "?addRandomSuffix=false&allowOverwrite=true"
+
+
 def _blob_put(pathname, body, ctype):
-    req = urllib.request.Request(_blob_base() + "/" + pathname, data=body, method="PUT", headers={
-        "authorization": "Bearer " + blob_token(),
-        "x-api-version": "7",
-        "x-content-type": ctype,
-        "x-add-random-suffix": "false",
-        "x-allow-overwrite": "true",
-    })
-    with urllib.request.urlopen(req, timeout=15) as r:
-        return json.loads(r.read() or b"{}")
+    order = [_BLOB_VARIANT["i"]] + [i for i in range(4) if i != _BLOB_VARIANT["i"]]
+    last = None
+    for i in order:
+        h, q = _blob_headers_v(i, ctype)
+        try:
+            req = urllib.request.Request(_blob_base() + "/" + pathname + q, data=body, method="PUT", headers=h)
+            with urllib.request.urlopen(req, timeout=15) as r:
+                out = json.loads(r.read() or b"{}")
+            _BLOB_VARIANT["i"] = i
+            _BLOB_VARIANT["err"] = ""
+            return out, i
+        except Exception as e:
+            detail = str(e)[:120]
+            try:
+                detail += " " + e.read().decode()[:200]
+            except Exception:
+                pass
+            last = detail
+            _BLOB_VARIANT["err"] = "v%d: %s" % (i, detail)
+    raise Exception(last or "blob put failed")
 
 
 def _blob_delete(pathname):
@@ -635,7 +664,7 @@ def flush_store():
         _BLOB["dirty"] = False
         return
     try:
-        _blob_write(_BLOB["doc"])
+        _blob_put(BLOB_PATH, json.dumps(_BLOB["doc"], ensure_ascii=False).encode(), "application/json")
         _BLOB["dirty"] = False
     except Exception:
         pass
@@ -1065,10 +1094,10 @@ class handler(BaseHTTPRequestHandler):
             ext = "png" if "png" in head else "jpg"
             name = "ads/%s.%s" % (secrets.token_hex(6), ext)
             try:
-                _blob_put(name, raw, "image/" + ("png" if ext == "png" else "jpeg"))
+                _o, vi = _blob_put(name, raw, "image/" + ("png" if ext == "png" else "jpeg"))
             except Exception as e:
-                return self._json({"error": "مقدرتش أرفع الصورة، جرب تاني", "dbg": str(e)[:200]}, 500)
-            return self._json({"ok": True, "url": "/i/" + name})
+                return self._json({"error": "مقدرتش أرفع الصورة، جرب تاني", "dbg": str(e)[:400]}, 500)
+            return self._json({"ok": True, "url": "/i/" + name, "v": vi})
 
         if act == "get_ad":
             return self._json({"ok": True, "ads": ads_all(), "cfg": cfg_get()})
