@@ -856,6 +856,47 @@ def add_owner_ip(ip):
         pass
 
 
+IPF_TTL = 86400
+
+
+def _is_private_ip(ip):
+    return (ip.startswith(("10.", "127.", "192.168.", "172.16.", "172.17.", "172.18.", "172.19.",
+                           "172.2", "172.30.", "172.31.", "::1", "169.254.")) or ip in ("", "x"))
+
+
+def _ip_flags(ip):
+    """Returns (proxy, hosting, ok). Cached per IP for a day."""
+    if _is_private_ip(ip):
+        return False, False, True
+    key = "ipf:" + hashlib.sha256(("f1:" + ip).encode()).hexdigest()[:20]
+    try:
+        r = kv(["GET", key])
+        raw = r[0].get("result") if r else None
+        if raw:
+            d = json.loads(raw)
+            if isinstance(d, dict) and num(d.get("ts")) and int(time.time()) - num(d.get("ts")) < IPF_TTL:
+                return bool(d.get("p")), bool(d.get("h")), True
+    except Exception:
+        pass
+    try:
+        u = ("http://ip-api.com/json/%s?fields=status,proxy,hosting" % urllib.parse.quote(ip))
+        req = urllib.request.Request(u, headers={"User-Agent": "alrayan-links/1.0"})
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            d = json.loads(resp.read() or b"{}")
+        if isinstance(d, dict) and str(d.get("status")) == "success":
+            p = bool(d.get("proxy"))
+            h = bool(d.get("hosting"))
+            try:
+                kv(["SET", key, json.dumps({"p": p, "h": h, "ts": int(time.time())})])
+            except Exception:
+                pass
+            return p, h, True
+        if isinstance(d, dict) and str(d.get("status")) == "fail":
+            return False, False, False
+    except Exception:
+        pass
+    return False, False, False
+
 def record_visit(handler, code):
     """Returns (counted: bool, reason: str, visitor_id: str)."""
     h = handler.headers
@@ -867,6 +908,7 @@ def record_visit(handler, code):
         vid = secrets.token_hex(8)
         new_vid = True
     reason = ""
+    flagged = ""
     if not ua or BOT_RE.search(ua):
         reason = "bot"
     elif ip in _owner_ips():
@@ -881,6 +923,12 @@ def record_visit(handler, code):
         now = int(time.time())
         if prev and now - prev < VISIT_WINDOW:
             reason = "dup"
+        else:
+            pr, ho, okf = _ip_flags(ip)
+            if okf and (pr or ho):
+                reason = "vpn"
+            elif not okf:
+                flagged = "unverified"
     counted = reason == ""
     try:
         if counted:
@@ -895,7 +943,10 @@ def record_visit(handler, code):
             log = []
         if not isinstance(log, list):
             log = []
-        log.append({"t": int(time.time()), "c": code, "i": _ip_tag(ip), "k": 1 if counted else 0, "r": reason})
+        entry = {"t": int(time.time()), "c": code, "i": _ip_tag(ip), "k": 1 if counted else 0, "r": reason}
+        if flagged:
+            entry["f"] = flagged
+        log.append(entry)
         kv(["SET", "vlog", json.dumps(log[-VLOG_MAX:], ensure_ascii=False)])
         if counted:
             rd = kv(["GET", "dvn"])
@@ -1434,7 +1485,11 @@ class handler(BaseHTTPRequestHandler):
                 log = json.loads(raw) if raw else []
             except Exception:
                 log = []
-            return self._json({"ok": True, "total": g("vtot"), "log": log[-200:]})
+            counts = {}
+            for x in log:
+                k = x.get("r") or ("ok" if x.get("k") else "?")
+                counts[k] = counts.get(k, 0) + 1
+            return self._json({"ok": True, "total": g("vtot"), "counts": counts, "log": log[-200:]})
 
         if act == "diag":
             info = {}
