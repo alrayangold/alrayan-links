@@ -1,0 +1,170 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0b0d"><meta name="robots" content="noindex">
+<title>الإدارة | الريان لينك</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Cairo,system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#0b0b0d;color:#f2f2f4;line-height:1.85;min-height:100vh;
+background-image:radial-gradient(circle at 50% -10%,rgba(245,197,66,.14),transparent 55%)}
+header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #1f1f25}
+header b{color:#f5c542;font-size:17px}
+header .sp{flex:1}
+header a{color:#b9b9c4;text-decoration:none;font-size:13px;border:1px solid #35353e;padding:6px 12px;border-radius:10px}
+main{max-width:620px;margin:0 auto;padding:22px 16px 40px}
+h1{font-size:23px;margin:6px 0 10px;color:#fff}
+h2{font-size:16px;margin:0 0 4px;color:#f5c542}
+.card{background:#141418;border:1px solid #2a2a31;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+label{display:block;font-size:13px;color:#b9b9c4;margin:10px 0 4px}
+input,textarea{display:block;width:100%;font:inherit;font-size:15px;padding:12px;background:#0e0e12;color:#f2f2f4;border:1px solid #35353e;border-radius:12px}
+textarea{min-height:80px;resize:vertical}
+input:focus,textarea:focus{outline:none;border-color:#f5c542;box-shadow:0 0 0 3px rgba(245,197,66,.15)}
+.btn{display:block;width:100%;margin-top:14px;background:linear-gradient(135deg,#f5c542,#d9a520);color:#171410;font:inherit;font-weight:900;font-size:16px;padding:14px;border:0;border-radius:14px;cursor:pointer}
+.btn:disabled{opacity:.6;cursor:default}
+.btn.g{background:#1d1d23;color:#f5c542;border:1px solid #3a3a44;font-weight:700;font-size:14px;padding:11px}
+.msg{font-size:14px;margin:10px 0 0;min-height:22px}
+.err{color:#ff8f8f}.ok{color:#8fe0a5}
+.badge{display:inline-block;font-size:12px;padding:2px 10px;border-radius:999px;margin-bottom:6px}
+.badge.on{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.45);color:#8fe0a5}
+.badge.off{background:rgba(245,197,66,.12);border:1px solid rgba(245,197,66,.45);color:#f5c542}
+.preview{border:1px dashed #3a3a44;border-radius:14px;padding:12px;margin-top:10px;text-align:center}
+.preview img{max-width:100%;max-height:150px;border-radius:10px;display:block;margin:0 auto 8px}
+.preview b{display:block;color:#fff}
+.preview p{margin:2px 0;color:#bdbdc6;font-size:13px}
+.item{border-top:1px solid #24242b;padding:10px 0;display:flex;gap:10px;align-items:center}
+.item:first-child{border-top:0}
+.item .body{flex:1;min-width:0}
+.item .lnk{display:block;direction:ltr;text-align:left;color:#f5c542;font-size:13px;word-break:break-all;text-decoration:none}
+.item .tgt{font-size:11px;color:#8a8a96;word-break:break-all;direction:ltr;text-align:left}
+.item .n{background:rgba(245,197,66,.12);border:1px solid rgba(245,197,66,.4);color:#f5c542;border-radius:999px;padding:1px 9px;font-size:11px;white-space:nowrap}
+.item button{font:inherit;font-size:12px;padding:6px 10px;border-radius:9px;border:1px solid #5a2b2b;background:#1d1d23;color:#ff9b9b;cursor:pointer}
+.hint{font-size:13px;color:#b9b9c4;background:#16130a;border:1px solid #4a3d12;border-radius:14px;padding:12px 14px;margin:12px 0}
+.hint b{color:#f5c542}
+.hide{display:none}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(0,0,0,.25);border-top-color:#171410;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-inline-end:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style></head><body>
+<header><b>الريان لينك</b><span class="sp"></span><a href="/">الرئيسية</a></header>
+<main>
+<div class="card" id="login">
+  <h1>لوحة الإدارة</h1>
+  <label for="pw">كلمة السر</label>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="كلمة سر الإدارة">
+  <button class="btn" id="go">دخول</button>
+  <p class="msg err" id="le"></p>
+</div>
+
+<div id="app" class="hide">
+  <h1>لوحة الإدارة</h1>
+  <div id="storage" class="badge on">التخزين شغال</div>
+
+  <div class="card">
+    <h2>📣 الإعلان اللي بيظهر قبل التحويل</h2>
+    <p class="msg" style="color:#9a9aa5;margin:0 0 6px">غيّر الصورة والنص واللينك وقت ما تحب، والحفظ بيسري على كل اللينكات على طول.</p>
+    <label for="a_t">العنوان</label>
+    <input id="a_t" maxlength="80" placeholder="مثال: الريان AI">
+    <label for="a_x">النص</label>
+    <textarea id="a_x" maxlength="300" placeholder="سطر أو سطرين عن الإعلان"></textarea>
+    <label for="a_i">رابط الصورة (https) أو ارفع صورة من الموبايل</label>
+    <input id="a_i" dir="ltr" style="text-align:left" placeholder="https://...">
+    <input type="file" id="a_f" accept="image/*" style="margin-top:8px">
+    <label for="a_l">لينك الإعلان</label>
+    <input id="a_l" dir="ltr" style="text-align:left" placeholder="https://...">
+    <label for="a_p">رقم تليفون (اختياري)</label>
+    <input id="a_p" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx">
+    <label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" id="a_on" checked style="width:20px;height:20px"> الإعلان شغال</label>
+    <div class="preview" id="prev"></div>
+    <button class="btn" id="a_save">💾 حفظ الإعلان</button>
+    <p class="msg" id="a_m"></p>
+  </div>
+
+  <div class="card">
+    <h2>🔗 الروابط</h2>
+    <div id="total" class="msg" style="color:#f5c542;margin:0 0 6px"></div>
+    <div id="list"><p class="msg" style="color:#9a9aa5">جاري التحميل…</p></div>
+  </div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ORIGIN="https://alrayan-links.vercel.app";
+let PW="", ADIMG="";
+const short=c=>ORIGIN+"/l/"+c;
+async function api(action,extra){
+  const body=Object.assign({action:action,password:PW},extra||{});
+  const r=await fetch("/api/links",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return await r.json();
+}
+function prev(){
+  const img=ADIMG||$("a_i").value.trim();
+  let h="";
+  if(img)h+='<img src="'+esc(img)+'" alt="">';
+  if($("a_t").value.trim())h+="<b>"+esc($("a_t").value.trim())+"</b>";
+  if($("a_x").value.trim())h+="<p>"+esc($("a_x").value.trim())+"</p>";
+  $("prev").innerHTML=h||'<p style="color:#8a8a96;margin:0">معاينة الإعلان</p>';
+}
+["a_t","a_x","a_i"].forEach(id=>$(id).addEventListener("input",prev));
+$("a_f").onchange=()=>{
+  const f=$("a_f").files[0];if(!f)return;
+  const im=new Image();
+  im.onload=()=>{
+    const c=document.createElement("canvas");
+    const k=Math.min(1,700/Math.max(im.width,im.height));
+    c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+    ADIMG=c.toDataURL("image/jpeg",.72);
+    $("a_m").className="msg ok";$("a_m").textContent="الصورة جاهزة للحفظ";
+    prev();
+  };
+  im.src=URL.createObjectURL(f);
+};
+async function login(){
+  if(!$("pw").value){$("le").textContent="اكتب كلمة السر";return;}
+  PW=$("pw").value;
+  $("go").disabled=true;$("go").innerHTML='<i class="spin"></i> بنتحقق…';$("le").textContent="";
+  let d={};try{d=await api("login");}catch(e){d={error:"مش عارف أوصل للسيرفر"};}
+  $("go").disabled=false;$("go").textContent="دخول";
+  if(d.error){PW="";$("le").textContent="❌ "+d.error;return;}
+  $("login").classList.add("hide");$("app").classList.remove("hide");
+  if(d.storage===false){$("storage").className="badge off";$("storage").textContent="التخزين لسه مش متظبط: الروابط مؤقتة والإعلان مش هيتحفظ";}
+  loadAd();load();
+}
+async function loadAd(){
+  const d=await api("get_ad");
+  if(d.error)return;
+  const a=d.ad||{};
+  $("a_t").value=a.title||"";$("a_x").value=a.text||"";$("a_i").value=(a.img&&a.img.startsWith("http"))?a.img:"";
+  ADIMG=(a.img&&a.img.startsWith("data:"))?a.img:"";
+  $("a_l").value=a.link||"";$("a_p").value=a.phone||"";
+  $("a_on").checked=a.on!==false;
+  prev();
+}
+$("a_save").onclick=async()=>{
+  $("a_save").disabled=true;$("a_save").innerHTML='<i class="spin"></i> بحفظ…';$("a_m").textContent="";
+  const d=await api("save_ad",{ad:{title:$("a_t").value,text:$("a_x").value,img:ADIMG||$("a_i").value.trim(),link:$("a_l").value.trim(),phone:$("a_p").value.trim(),on:$("a_on").checked}});
+  $("a_save").disabled=false;$("a_save").textContent="💾 حفظ الإعلان";
+  if(d.error){$("a_m").className="msg err";$("a_m").textContent="❌ "+d.error;}
+  else{$("a_m").className="msg ok";$("a_m").textContent="✅ الإعلان اتحفظ وظهر على كل اللينكات";}
+};
+async function load(){
+  $("list").innerHTML='<p class="msg" style="color:#9a9aa5">جاري التحميل…</p>';
+  let d={};try{d=await api("list");}catch(e){d={error:"مش عارف أجيب الروابط"};}
+  if(d.error){$("list").innerHTML='<p class="msg err">❌ '+esc(d.error)+'</p>';return;}
+  const L=d.links||[];
+  const tc=L.reduce((a,b)=>a+(b.c||0),0);
+  $("total").textContent=L.length?L.length+" لينك · "+tc+" زيارة":"";
+  if(!L.length){$("list").innerHTML='<p class="msg" style="color:#9a9aa5">مفيش روابط لسه.</p>';return;}
+  $("list").innerHTML=L.map(it=>'<div class="item"><div class="body"><a class="lnk" href="'+esc(short(it.code))+'" target="_blank" rel="noopener">'+esc(short(it.code))+'</a>'+
+    '<div class="tgt">'+esc(it.u)+'</div></div><span class="n">'+esc(it.c||0)+' زيارة</span><button data-d="'+esc(it.code)+'">حذف</button></div>').join("");
+}
+$("list").onclick=async e=>{
+  const b=e.target.closest("button");if(!b||!b.dataset.d)return;
+  if(!confirm("تحذف اللينك ده؟"))return;
+  const d=await api("del",{code:b.dataset.d});
+  if(d.error)alert(d.error);else load();
+};
+$("go").onclick=login;
+$("pw").onkeydown=e=>{if(e.key==="Enter")login();};
+</script></body></html>
