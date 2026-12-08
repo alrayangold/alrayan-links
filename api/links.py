@@ -652,6 +652,145 @@ def _blob_fetch(pathname):
     return None, None
 
 
+LINKS_PREFIX = "lnk/links/"
+
+
+def _blob_list(prefix, limit=1000):
+    out = []
+    try:
+        u = _blob_base() + "?prefix=" + urllib.parse.quote(prefix) + "&limit=" + str(limit)
+        req = urllib.request.Request(u, headers=_blob_auth())
+        with urllib.request.urlopen(req, timeout=10) as r:
+            j = json.loads(r.read() or b"{}")
+        out = j.get("blobs") or []
+    except Exception:
+        out = []
+    return out
+
+
+def _link_path(code):
+    return LINKS_PREFIX + code + "."
+
+
+def _blob_json_of(url):
+    try:
+        req = urllib.request.Request(url, headers=_blob_auth())
+        with urllib.request.urlopen(req, timeout=8) as r:
+            d = json.loads(r.read() or b"{}")
+        if isinstance(d, dict):
+            return d
+    except Exception:
+        pass
+    return None
+
+
+def _link_versions(code):
+    pre = _link_path(code)
+    out = []
+    for b in _blob_list(pre):
+        p = b.get("pathname") or ""
+        if p.startswith(pre) and p.endswith(".json") and b.get("url"):
+            out.append(b)
+    out.sort(key=lambda b: str(b.get("uploadedAt") or ""), reverse=True)
+    return out
+
+
+def link_get(code):
+    if not code:
+        return None
+    if has_blob():
+        for b in _link_versions(code):
+            d = _blob_json_of(b["url"])
+            if d and d.get("u"):
+                d.setdefault("code", code)
+                return d
+        try:
+            r = kv(["HGET", "slnk", code])
+            raw = r[0].get("result") if r else None
+            if raw:
+                d = json.loads(raw)
+                if isinstance(d, dict) and d.get("u"):
+                    d.setdefault("code", code)
+                    link_put(code, d)
+                    return d
+        except Exception:
+            pass
+    else:
+        u = unpack(code)
+        if u:
+            return {"u": u, "code": code}
+    return None
+
+
+def link_put(code, rec):
+    rec = dict(rec or {})
+    rec["code"] = code
+    body = json.dumps(rec, ensure_ascii=False).encode()
+    name = "%s%s.%d%s.json" % (LINKS_PREFIX, code, int(time.time() * 1000), secrets.token_hex(2))
+    _blob_put(name, body, "application/json")
+    try:
+        for b in _link_versions(code):
+            if b.get("pathname") != name:
+                _blob_delete(b["pathname"])
+    except Exception:
+        pass
+    return True
+
+
+def link_del(code):
+    try:
+        for b in _link_versions(code):
+            _blob_delete(b["pathname"])
+    except Exception:
+        pass
+    try:
+        kv(["HDEL", "slnk", code], ["DEL", "slnkc:" + code])
+    except Exception:
+        pass
+    return True
+
+
+def link_list():
+    best = {}
+    for b in _blob_list(LINKS_PREFIX):
+        p = b.get("pathname") or ""
+        if not p.startswith(LINKS_PREFIX) or not p.endswith(".json") or not b.get("url"):
+            continue
+        code = p[len(LINKS_PREFIX):].split(".")[0]
+        cur = best.get(code)
+        if cur is None or str(b.get("uploadedAt") or "") > str(cur.get("uploadedAt") or ""):
+            best[code] = b
+    out = []
+    for code, b in best.items():
+        d = _blob_json_of(b["url"])
+        if d and d.get("u"):
+            d["code"] = code
+            out.append(d)
+    try:
+        r = kv(["HGETALL", "slnk"])
+        raw = (r[0].get("result") or []) if r else []
+        have = {x["code"] for x in out}
+        for i in range(0, len(raw) - 1, 2):
+            c = raw[i]
+            if c in have:
+                continue
+            try:
+                d = json.loads(raw[i + 1])
+            except Exception:
+                continue
+            if isinstance(d, dict) and d.get("u"):
+                d["code"] = c
+                out.append(d)
+    except Exception:
+        pass
+    return out
+
+
+def _store_begin():
+    _BLOB["doc"] = None
+    _BLOB["dirty"] = False
+    _BLOB["url"] = ""
+
 def pw_hash(pw, salt=None):
     salt = salt or secrets.token_hex(8)
     return salt + "$" + hashlib.sha256((salt + ":" + pw).encode()).hexdigest()
@@ -971,6 +1110,7 @@ class handler(BaseHTTPRequestHandler):
         self._out(code, json.dumps(obj, ensure_ascii=False), "application/json; charset=utf-8")
 
     def do_GET(self):
+        _store_begin()
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
         if path in ("/", "/index.html", "/links"):
@@ -1004,12 +1144,12 @@ class handler(BaseHTTPRequestHandler):
             return self._out(404, page_msg("اللينك ده مش موجود", "يمكن اللينك اتكتب غلط، أو صاحبه مسحه."))
         link = None
         if has_kv():
-            r = kv(["HGET", "slnk", code], ["INCR", "slnkc:" + code])
-            if r and r[0].get("result"):
+            link = link_get(code)
+            if link:
                 try:
-                    link = json.loads(r[0]["result"])
+                    kv(["INCR", "slnkc:" + code])
                 except Exception:
-                    link = None
+                    pass
         else:
             u = unpack(code)
             link = {"u": u} if u else None
@@ -1021,6 +1161,7 @@ class handler(BaseHTTPRequestHandler):
         self._out(200, page_go(target, ads_for_link(link)))
 
     def do_POST(self):
+        _store_begin()
         try:
             n = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 900000 else {}
@@ -1057,14 +1198,24 @@ class handler(BaseHTTPRequestHandler):
             rec = {"u": url, "t": int(time.time())}
             if a is not None:
                 rec["a"] = a
-            recs = json.dumps(rec, ensure_ascii=False)
-            codes = [want] if want else ["".join(secrets.choice("abcdefghijkmnpqrstuvwxyz23456789") for _ in range(6)) for _ in range(6)]
-            for c in codes:
-                r = kv(["HSETNX", "slnk", c, recs])
-                if r and num(r[0].get("result")) == 1:
-                    return self._json({"ok": True, "code": c, "u": url})
+            rec.setdefault("v", 0)
             if want:
-                return self._json({"error": "الاسم ده مستخدم قبل كده، اختار اسم تاني"}, 409)
+                if link_get(want) is not None:
+                    return self._json({"error": "الاسم ده مستخدم قبل كده، اختار اسم تاني"}, 409)
+                try:
+                    link_put(want, rec)
+                except Exception:
+                    return self._json({"error": "معرفتش أعمل اللينك، جرب تاني"}, 500)
+                return self._json({"ok": True, "code": want, "u": url})
+            for _ in range(8):
+                c = "".join(secrets.choice("abcdefghijkmnpqrstuvwxyz23456789") for _ in range(6))
+                if link_get(c) is not None:
+                    continue
+                try:
+                    link_put(c, rec)
+                except Exception:
+                    continue
+                return self._json({"ok": True, "code": c, "u": url})
             return self._json({"error": "معرفتش أعمل اللينك، جرب تاني"}, 500)
 
         pw = str(body.get("password", ""))
@@ -1217,32 +1368,24 @@ class handler(BaseHTTPRequestHandler):
             code = str(body.get("code", "")).strip()
             if not CODE_RE.match(code):
                 return self._json({"error": "اسم غير صالح"}, 400)
-            r = kv(["HGET", "slnk", code])
-            raw = r[0].get("result") if r else None
-            if not raw:
+            rec = link_get(code)
+            if not rec:
                 return self._json({"error": "اللينك مش موجود"}, 404)
-            try:
-                rec = json.loads(raw)
-            except Exception:
-                return self._json({"error": "بيانات اللينك مش سليمة"}, 500)
             v = str(body.get("ads", "")).strip()
             if v == "":
                 rec.pop("a", None)
             else:
                 rec["a"] = max(0, min(MAX_ADS, num(v, 1)))
-            kv(["HSET", "slnk", code, json.dumps(rec, ensure_ascii=False)])
+            try:
+                link_put(code, rec)
+            except Exception:
+                return self._json({"error": "مقدرتش أحفظ التعديل، جرب تاني"}, 500)
             return self._json({"ok": True})
 
         if act == "list":
-            r = kv(["HGETALL", "slnk"])
-            raw = (r[0].get("result") or []) if r else []
             items = []
-            for i in range(0, len(raw) - 1, 2):
-                try:
-                    j = json.loads(raw[i + 1])
-                except Exception:
-                    continue
-                it = {"code": raw[i], "u": j.get("u", ""), "t": num(j.get("t"))}
+            for j in link_list():
+                it = {"code": str(j.get("code") or ""), "u": j.get("u", ""), "t": num(j.get("t"))}
                 if "a" in j:
                     it["a"] = j.get("a")
                 items.append(it)
@@ -1261,7 +1404,7 @@ class handler(BaseHTTPRequestHandler):
             code = str(body.get("code", "")).strip()
             if not CODE_RE.match(code):
                 return self._json({"error": "اسم غير صالح"}, 400)
-            kv(["HDEL", "slnk", code], ["DEL", "slnkc:" + code])
+            link_del(code)
             return self._json({"ok": True})
 
         return self._json({"error": "إجراء غير معروف"}, 400)
