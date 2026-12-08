@@ -1,7 +1,8 @@
 {
   "rewrites": [
-    { "source": "/l/:code", "destination": "/api/links?code=:code" },
-    { "source": "/admin", "destination": "/admin.html" },
-    { "source": "/links", "destination": "/index.html" }
+    { "source": "/", "destination": "/api/links?page=home" },
+    { "source": "/links", "destination": "/api/links?page=home" },
+    { "source": "/admin", "destination": "/api/links?page=admin" },
+    { "source": "/l/:code", "destination": "/api/links?code=:code" }
   ]
 }
