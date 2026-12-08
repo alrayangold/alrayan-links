@@ -808,6 +808,105 @@ def _store_begin():
     _BLOB["dirty"] = False
     _BLOB["url"] = ""
 
+BOT_RE = re.compile(r"(bot|crawl|spider|curl|wget|python|java|httpclient|headless|phantom|selenium|puppeteer|playwright|okhttp|axios|go-http|libwww|scrapy|facebookexternalhit|preview|monitor)", re.I)
+VISIT_WINDOW = 86400
+VLOG_MAX = 500
+DV_MAX = 3000
+
+
+def _ip_of(h):
+    x = h.get("X-Real-Ip") or (h.get("X-Forwarded-For") or "x").split(",")[0]
+    return (x or "").strip()[:45]
+
+
+def _ip_tag(ip):
+    return hashlib.sha256(("v1:" + ip).encode()).hexdigest()[:16]
+
+
+def _cookie(h, name):
+    raw = h.get("Cookie") or ""
+    for part in raw.split(";"):
+        k, _, v = part.strip().partition("=")
+        if k == name:
+            return v.strip()
+    return ""
+
+
+def _owner_ips():
+    try:
+        r = kv(["GET", "owner_ips"])
+        raw = r[0].get("result") if r else None
+        if raw:
+            v = json.loads(raw)
+            if isinstance(v, list):
+                return [str(x) for x in v]
+    except Exception:
+        pass
+    return []
+
+
+def add_owner_ip(ip):
+    if not ip:
+        return
+    try:
+        lst = [x for x in _owner_ips() if x != ip]
+        lst.append(ip)
+        kv(["SET", "owner_ips", json.dumps(lst[-20:])])
+    except Exception:
+        pass
+
+
+def record_visit(handler, code):
+    """Returns (counted: bool, reason: str, visitor_id: str)."""
+    h = handler.headers
+    ua = h.get("User-Agent") or ""
+    ip = _ip_of(h)
+    vid = _cookie(h, "vz")
+    new_vid = False
+    if not re.fullmatch(r"[a-f0-9]{16,32}", vid or ""):
+        vid = secrets.token_hex(8)
+        new_vid = True
+    reason = ""
+    if not ua or BOT_RE.search(ua):
+        reason = "bot"
+    elif ip in _owner_ips():
+        reason = "owner"
+    else:
+        dk = "dv:" + hashlib.sha256((vid + "|" + ip).encode()).hexdigest()[:20]
+        try:
+            r = kv(["GET", dk])
+            prev = num(r[0].get("result") if r else 0)
+        except Exception:
+            prev = 0
+        now = int(time.time())
+        if prev and now - prev < VISIT_WINDOW:
+            reason = "dup"
+    counted = reason == ""
+    try:
+        if counted:
+            kv(["INCR", "vok:" + code], ["SET", dk, str(int(time.time()))], ["INCR", "vtot"])
+        else:
+            kv(["INCR", "vrj:" + code])
+        rl = kv(["GET", "vlog"])
+        raw = rl[0].get("result") if rl else None
+        try:
+            log = json.loads(raw) if raw else []
+        except Exception:
+            log = []
+        if not isinstance(log, list):
+            log = []
+        log.append({"t": int(time.time()), "c": code, "i": _ip_tag(ip), "k": 1 if counted else 0, "r": reason})
+        kv(["SET", "vlog", json.dumps(log[-VLOG_MAX:], ensure_ascii=False)])
+        if counted:
+            rd = kv(["GET", "dvn"])
+            if num(rd[0].get("result") if rd else 0) > DV_MAX:
+                kv(["SET", "dvn", "0"])
+            else:
+                kv(["INCR", "dvn"])
+    except Exception:
+        pass
+    return counted, reason, (vid if new_vid else "")
+
 def pw_hash(pw, salt=None):
     salt = salt or secrets.token_hex(8)
     return salt + "$" + hashlib.sha256((salt + ":" + pw).encode()).hexdigest()
@@ -1184,11 +1283,12 @@ class handler(BaseHTTPRequestHandler):
         if not GET_RE.match(code or ""):
             return self._out(404, page_msg("اللينك ده مش موجود", "يمكن اللينك اتكتب غلط، أو صاحبه مسحه."))
         link = None
+        visitor = ""
         if has_kv():
             link = link_get(code)
             if link:
                 try:
-                    kv(["INCR", "slnkc:" + code])
+                    _c, _r, visitor = record_visit(self, code)
                 except Exception:
                     pass
         else:
@@ -1199,7 +1299,20 @@ class handler(BaseHTTPRequestHandler):
         target = clean_url(link.get("u"))
         if not target:
             return self._out(404, page_msg("اللينك ده مش موجود", "يمكن اللينك اتكتب غلط، أو صاحبه مسحه."))
-        self._out(200, page_go(target, ads_for_link(link)))
+        body = page_go(target, ads_for_link(link))
+        b = body.encode("utf-8")
+        flush_store()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store, max-age=0")
+        self.send_header("X-Robots-Tag", "noindex")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if visitor:
+            self.send_header("Set-Cookie", "vz=%s; Max-Age=31536000; Path=/; SameSite=Lax" % visitor)
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
 
     def _upload_video(self, ctype):
         try:
@@ -1308,7 +1421,20 @@ class handler(BaseHTTPRequestHandler):
         kv(["DEL", "al:fail"])
 
         if act == "login":
+            add_owner_ip(_ip_of(self.headers))
             return self._json({"ok": True, "storage": has_kv(), "has_pw": pw_check(pw) is not None})
+
+        if act == "visits":
+            def g(k):
+                r = kv(["GET", k])
+                return num(r[0].get("result") if r else 0)
+            r = kv(["GET", "vlog"])
+            raw = r[0].get("result") if r else None
+            try:
+                log = json.loads(raw) if raw else []
+            except Exception:
+                log = []
+            return self._json({"ok": True, "total": g("vtot"), "log": log[-200:]})
 
         if act == "diag":
             info = {}
