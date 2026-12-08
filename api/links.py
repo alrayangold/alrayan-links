@@ -953,13 +953,19 @@ def has_d1():
 _D1 = {"init": False}
 
 
+def _d1_hdr(tok):
+    if tok.startswith("cfk_"):
+        return {"X-Auth-Email": os.environ.get("D1_API_EMAIL") or "hdhyfhslamh480@gmail.com",
+                "X-Auth-Key": tok, "Content-Type": "application/json"}
+    return {"Authorization": "Bearer " + tok, "Content-Type": "application/json"}
+
+
 def _d1_run(sql, params=None):
     base, acc, db, tok = d1_env()
     url = "%s/accounts/%s/d1/database/%s/query" % (base.rstrip("/"), acc, db)
     body = json.dumps({"sql": sql, "params": params or []}).encode()
     req = urllib.request.Request(url, data=body, method="POST",
-                                 headers={"Authorization": "Bearer " + tok,
-                                          "Content-Type": "application/json"})
+                                 headers=_d1_hdr(tok))
     try:
         with urllib.request.urlopen(req, timeout=8) as r:
             j = json.loads(r.read() or b"{}")
@@ -983,8 +989,7 @@ def _d1_batch(queries):
     url = "%s/accounts/%s/d1/database/%s/query" % (base.rstrip("/"), acc, db)
     body = json.dumps({"batch": [{"sql": s, "params": p or []} for s, p in queries]}).encode()
     req = urllib.request.Request(url, data=body, method="POST",
-                                 headers={"Authorization": "Bearer " + tok,
-                                          "Content-Type": "application/json"})
+                                 headers=_d1_hdr(tok))
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             j = json.loads(r.read() or b"{}")
