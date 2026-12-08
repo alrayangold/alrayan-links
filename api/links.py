@@ -574,8 +574,7 @@ async function vidDirect(file){
     x.onerror=function(){rej(new Error("الشبكة قطعت الرفع"));};
     x.send(blk);
   });
-  const worker=async()=>{while(next<N){const i=next++;await one(i);}};
-  await Promise.all([worker(),worker(),worker()]);
+  while(next<N){const i=next++;await one(i);}
   const d=await api("vend",{sid:st.sid,size:file.size,parts:N,ctype:st.ctype});
   if(d.error)throw new Error(d.error);
   return d.url;
