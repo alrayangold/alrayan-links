@@ -609,45 +609,31 @@ def _blob_put(pathname, body, ctype):
 
 
 def _blob_delete(pathname):
-    attempts = (({"x-vercel-blob-access": "private", "x-api-version": "7"}, ""),
-                ({"x-vercel-blob-access": "private"}, ""),
-                ({}, "?access=private"),
-                ({"x-api-version": "7"}, ""))
-    for extra, q in attempts:
-        try:
-            h = dict(_blob_auth())
-            h.update(extra)
-            req = urllib.request.Request(_blob_base() + "/" + pathname + q, method="DELETE", headers=h)
-            with urllib.request.urlopen(req, timeout=8) as r:
-                r.read()
-            return True
-        except Exception:
-            continue
-    return False
+    return _blob_delete2(pathname)[0]
 
 
 def _blob_delete2(pathname):
-    errs = []
-    attempts = (({"x-vercel-blob-access": "private", "x-api-version": "7"}, ""),
-                ({"x-vercel-blob-access": "private"}, ""),
-                ({}, "?access=private"),
-                ({"x-api-version": "7"}, ""))
-    for extra, q in attempts:
-        try:
-            h = dict(_blob_auth())
-            h.update(extra)
-            req = urllib.request.Request(_blob_base() + "/" + pathname + q, method="DELETE", headers=h)
-            with urllib.request.urlopen(req, timeout=8) as r:
-                r.read()
+    try:
+        u = _blob_base() + "?prefix=" + urllib.parse.quote(pathname) + "&limit=1"
+        req = urllib.request.Request(u, headers=_blob_auth())
+        with urllib.request.urlopen(req, timeout=8) as r:
+            j = json.loads(r.read() or b"{}")
+        urls = [b["url"] for b in (j.get("blobs") or []) if b.get("url")]
+        if not urls:
             return True, ""
-        except Exception as e:
-            d = str(e)[:80]
-            try:
-                d += " " + e.read().decode()[:150]
-            except Exception:
-                pass
-            errs.append(d)
-    return False, " | ".join(errs)
+        body = json.dumps({"urls": urls}).encode()
+        h = {"authorization": "Bearer " + blob_token(), "x-api-version": "7", "content-type": "application/json"}
+        req2 = urllib.request.Request(_blob_base() + "/delete", data=body, method="POST", headers=h)
+        with urllib.request.urlopen(req2, timeout=10) as r2:
+            r2.read()
+        return True, ""
+    except Exception as e:
+        d = str(e)[:80]
+        try:
+            d += " " + e.read().decode()[:150]
+        except Exception:
+            pass
+        return False, d
 
 
 def _blob_fetch(pathname):
