@@ -679,6 +679,11 @@ class handler(BaseHTTPRequestHandler):
         if path in ("/admin", "/admin.html"):
             return self._out(200, ADMIN_HTML)
         q = urllib.parse.parse_qs(parsed.query)
+        page = (q.get("page") or [""])[0].strip()
+        if page == "admin":
+            return self._out(200, ADMIN_HTML)
+        if page == "home":
+            return self._out(200, INDEX_HTML)
         code = (q.get("code") or [""])[0].strip()
         if not code and path.startswith("/l/"):
             code = path[3:].strip()
