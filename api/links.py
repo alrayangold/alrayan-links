@@ -1020,7 +1020,7 @@ class handler(BaseHTTPRequestHandler):
             return self._json({"error": "معرفتش أعمل اللينك، جرب تاني"}, 500)
 
         pw = str(body.get("password", ""))
-        adm = os.environ.get("ADMIN_PASSWORD", "")
+        adm = os.environ.get("ADMIN_PASSWORD_V2") or os.environ.get("ADMIN_PASSWORD", "")
         ok = pw_check(pw)
         if ok is None:
             if not adm:
