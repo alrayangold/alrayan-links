@@ -15,11 +15,418 @@ CODE_RE = re.compile(r"^[A-Za-z0-9_-]{3,40}$")
 GET_RE = re.compile(r"^[A-Za-z0-9_-]{3,1400}$")
 MAX_URL = 2000
 WAIT = 5
+MAX_ADS = 5
 RESERVED = {
     "admin", "api", "links", "l", "index", "assets", "static", "favicon.ico",
     "robots.txt", "manifest.json", "sw.js", "new", "www", "health", "about",
 }
 RATE_PER_HOUR = 30
+
+INDEX_HTML = r'''<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0b0d">
+<title>الريان لينك | اختصار الروابط</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Cairo,system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#0b0b0d;color:#f2f2f4;line-height:1.85;min-height:100vh;
+background-image:radial-gradient(circle at 50% -10%,rgba(245,197,66,.18),transparent 55%)}
+header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #1f1f25}
+header b{color:#f5c542;font-size:17px}
+header .sp{flex:1}
+header a{color:#b9b9c4;text-decoration:none;font-size:13px;border:1px solid #35353e;padding:6px 12px;border-radius:10px}
+main{max-width:620px;margin:0 auto;padding:26px 16px 40px}
+h1{font-size:27px;line-height:1.4;margin:0 0 6px;color:#fff}
+h1 span{color:#f5c542}
+.sub{color:#9a9aa5;font-size:15px;margin:0 0 18px}
+.card{background:#141418;border:1px solid #2a2a31;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+label{display:block;font-size:13px;color:#b9b9c4;margin:10px 0 4px}
+input{display:block;width:100%;font:inherit;font-size:15px;padding:13px;background:#0e0e12;color:#f2f2f4;border:1px solid #35353e;border-radius:12px}
+input:focus,select:focus{outline:none;border-color:#f5c542;box-shadow:0 0 0 3px rgba(245,197,66,.15)}
+select{display:block;width:100%;font:inherit;font-size:15px;padding:13px;background:#0e0e12;color:#f2f2f4;border:1px solid #35353e;border-radius:12px}
+.btn{display:block;width:100%;margin-top:14px;background:linear-gradient(135deg,#f5c542,#d9a520);color:#171410;font:inherit;font-weight:900;font-size:17px;padding:15px;border:0;border-radius:14px;cursor:pointer;box-shadow:0 6px 18px rgba(245,197,66,.22)}
+.btn:disabled{opacity:.6;cursor:default}
+.btn.g{background:#1d1d23;color:#f5c542;border:1px solid #3a3a44;box-shadow:none;font-weight:700;font-size:14px;padding:11px;margin-top:10px}
+.msg{font-size:14px;margin:10px 0 0;min-height:22px}
+.err{color:#ff8f8f}.ok{color:#8fe0a5}
+.pfx{display:flex;align-items:center;margin-top:4px}
+.pfx span{background:#0e0e12;border:1px solid #35353e;border-left:0;border-radius:0 12px 12px 0;padding:13px 10px;font-size:12px;color:#8a8a96;white-space:nowrap;direction:ltr}
+.pfx input{border-radius:12px 0 0 12px;direction:ltr;text-align:left}
+.res{background:#101418;border:1px solid rgba(245,197,66,.5);display:none}
+.res .lbl{font-size:12px;color:#9a9aa5}
+.res .lnk{display:block;direction:ltr;text-align:left;font-size:16px;color:#f5c542;word-break:break-all;text-decoration:none;margin:4px 0 10px}
+.res .tgt{font-size:12px;color:#8a8a96;word-break:break-all;direction:ltr;text-align:left}
+.row{display:flex;gap:8px}
+.row .btn{margin-top:0;font-size:14px;padding:12px}
+.item{border-top:1px solid #24242b;padding:10px 0;display:flex;gap:10px;align-items:center}
+.item:first-child{border-top:0}
+.item .body{flex:1;min-width:0}
+.item .lnk{display:block;direction:ltr;text-align:left;color:#f5c542;font-size:14px;word-break:break-all;text-decoration:none}
+.item .tgt{font-size:12px;color:#8a8a96;word-break:break-all;direction:ltr;text-align:left}
+.item button{font:inherit;font-size:12px;padding:6px 12px;border-radius:9px;border:1px solid #3a3a44;background:#1d1d23;color:#cfcfd8;cursor:pointer}
+.feats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.feat{background:#101014;border:1px solid #24242b;border-radius:14px;padding:12px;font-size:13px;color:#b9b9c4}
+.feat b{display:block;color:#f5c542;font-size:14px;margin-bottom:2px}
+footer{text-align:center;color:#6d6d78;font-size:12px;padding:16px}
+footer a{color:#8a8a96;text-decoration:none;margin:0 6px}
+.hide{display:none}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(0,0,0,.25);border-top-color:#171410;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-inline-end:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style></head><body>
+<header><b>الريان لينك</b><span class="sp"></span><a href="/admin">الإدارة</a></header>
+<main>
+<h1>اختصر أي لينك في <span>ثانية</span></h1>
+<p class="sub">الصق اللينك، هتاخد لينك قصير تقدر تبعته لأي حد. ولما حد يفتحه بيشوف صفحة سريعة وبعدها بيتحول على اللينك الأصلي.</p>
+
+<div class="card">
+  <label for="u">اللينك الطويل</label>
+  <input id="u" inputmode="url" dir="ltr" style="text-align:left" placeholder="https://example.com/page">
+  <label for="n">اسم اللينك (اختياري)</label>
+  <div class="pfx"><span>alrayan-links.vercel.app/l/</span><input id="n" dir="ltr" style="text-align:left" placeholder="اسم من اختيارك"></div>
+  <label for="ac">الإعلانات قبل التحويل</label>
+  <select id="ac">
+    <option value="">زي الافتراضي</option>
+    <option value="0">من غير إعلانات</option>
+    <option value="1">إعلان واحد</option>
+    <option value="2">إعلانين</option>
+    <option value="3">تلات إعلانات</option>
+  </select>
+  <button class="btn" id="mk">اعمل اللينك</button>
+  <p class="msg" id="m"></p>
+</div>
+
+<div class="card res" id="res">
+  <div class="lbl">اللينك القصير بتاعك</div>
+  <a class="lnk" id="rl" href="#" target="_blank" rel="noopener"></a>
+  <div class="tgt" id="rt"></div>
+  <div class="row" style="margin-top:12px">
+    <button class="btn" id="cp">📋 نسخ</button>
+    <button class="btn g" id="op">فتح</button>
+  </div>
+</div>
+
+<div class="card hide" id="mine">
+  <b style="color:#fff">آخر اللينكات اللي عملتها</b>
+  <div id="list"></div>
+</div>
+
+<div class="feats">
+  <div class="feat"><b>سريع</b>صفحة خفيفة بتفتح على أي موبايل.</div>
+  <div class="feat"><b>اسم على مزاجك</b>تقدر تختار اسم اللينك بنفسك.</div>
+</div>
+</main>
+<footer><a href="/admin">لوحة الإدارة</a><a href="/">الرئيسية</a></footer>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ORIGIN="https://alrayan-links.vercel.app";
+const KEY="rayanlinks_mine";
+const short=c=>ORIGIN+"/l/"+c;
+function mine(){try{return JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){return []}}
+function saveMine(a){try{localStorage.setItem(KEY,JSON.stringify(a.slice(0,20)))}catch(e){}}
+function draw(){
+  const a=mine();
+  $("mine").classList.toggle("hide",!a.length);
+  $("list").innerHTML=a.map(it=>'<div class="item"><div class="body"><a class="lnk" href="'+esc(short(it.c))+'" target="_blank" rel="noopener">'+esc(short(it.c))+'</a>'+
+    '<div class="tgt">'+esc(it.u)+'</div></div><button data-c="'+esc(it.c)+'">نسخ</button></div>').join("");
+}
+async function copyText(t,btn){
+  try{await navigator.clipboard.writeText(t);}catch(e){
+    const a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();
+    try{document.execCommand("copy");}catch(_){}document.body.removeChild(a);
+  }
+  if(btn){const o=btn.textContent;btn.textContent="✅ اتنسخ";setTimeout(()=>{btn.textContent=o},1500);}
+}
+async function make(){
+  const u=$("u").value.trim();
+  if(!u){$("m").className="msg err";$("m").textContent="اكتب اللينك الأول";return;}
+  $("mk").disabled=true;$("mk").innerHTML='<i class="spin"></i> بعمل اللينك…';$("m").textContent="";
+  let d={};
+  try{
+    const r=await fetch("/api/links",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"create",url:u,name:$("n").value.trim(),ads:$("ac").value})});
+    d=await r.json();
+  }catch(e){d={error:"مش عارف أوصل للسيرفر، جرب تاني"};}
+  $("mk").disabled=false;$("mk").textContent="اعمل اللينك";
+  if(d.error){$("m").className="msg err";$("m").textContent="❌ "+d.error;return;}
+  const s=short(d.code);
+  $("res").style.display="block";
+  $("rl").textContent=s;$("rl").href=s;$("rt").textContent="بيتحول إلى: "+d.u;
+  $("m").className="msg ok";$("m").textContent="✅ اللينك جاهز";
+  const a=mine();a.unshift({c:d.code,u:d.u,t:Date.now()});saveMine(a);draw();
+  $("u").value="";$("n").value="";$("ac").value="";
+  $("res").scrollIntoView({behavior:"smooth",block:"center"});
+}
+$("mk").onclick=make;
+$("u").onkeydown=e=>{if(e.key==="Enter")make();};
+$("cp").onclick=()=>copyText($("rl").textContent,$("cp"));
+$("op").onclick=()=>window.open($("rl").href,"_blank");
+$("list").onclick=e=>{const b=e.target.closest("button");if(b&&b.dataset.c)copyText(short(b.dataset.c),b);};
+draw();
+</script></body></html>
+'''
+
+ADMIN_HTML = r'''<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0b0d"><meta name="robots" content="noindex">
+<title>الإدارة | الريان لينك</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Cairo,system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#0b0b0d;color:#f2f2f4;line-height:1.85;min-height:100vh;
+background-image:radial-gradient(circle at 50% -10%,rgba(245,197,66,.14),transparent 55%)}
+header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #1f1f25}
+header b{color:#f5c542;font-size:17px}
+header .sp{flex:1}
+header a{color:#b9b9c4;text-decoration:none;font-size:13px;border:1px solid #35353e;padding:6px 12px;border-radius:10px}
+main{max-width:640px;margin:0 auto;padding:22px 16px 40px}
+h1{font-size:23px;margin:6px 0 10px;color:#fff}
+h2{font-size:16px;margin:0 0 4px;color:#f5c542}
+.card{background:#141418;border:1px solid #2a2a31;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+label{display:block;font-size:13px;color:#b9b9c4;margin:10px 0 4px}
+input,textarea,select{display:block;width:100%;font:inherit;font-size:15px;padding:12px;background:#0e0e12;color:#f2f2f4;border:1px solid #35353e;border-radius:12px}
+textarea{min-height:74px;resize:vertical}
+input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-shadow:0 0 0 3px rgba(245,197,66,.15)}
+.btn{display:block;width:100%;margin-top:14px;background:linear-gradient(135deg,#f5c542,#d9a520);color:#171410;font:inherit;font-weight:900;font-size:16px;padding:14px;border:0;border-radius:14px;cursor:pointer}
+.btn:disabled{opacity:.6;cursor:default}
+.btn.g{background:#1d1d23;color:#f5c542;border:1px solid #3a3a44;font-weight:700;font-size:14px;padding:11px}
+.msg{font-size:14px;margin:10px 0 0;min-height:22px}
+.err{color:#ff8f8f}.ok{color:#8fe0a5}
+.badge{display:inline-block;font-size:12px;padding:2px 10px;border-radius:999px;margin-bottom:6px}
+.badge.on{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.45);color:#8fe0a5}
+.badge.off{background:rgba(245,197,66,.12);border:1px solid rgba(245,197,66,.45);color:#f5c542}
+.preview{border:1px dashed #3a3a44;border-radius:14px;padding:12px;margin-top:10px;text-align:center}
+.preview img{max-width:100%;max-height:140px;border-radius:10px;display:block;margin:0 auto 8px}
+.preview b{display:block;color:#fff}
+.preview p{margin:2px 0;color:#bdbdc6;font-size:13px}
+.adrow{display:flex;gap:10px;align-items:flex-start;border-top:1px solid #24242b;padding:12px 0}
+.adrow:first-child{border-top:0;padding-top:0}
+.adrow img{width:64px;height:64px;object-fit:cover;border-radius:10px;background:#1d1d23;flex:0 0 auto}
+.adrow .body{flex:1;min-width:0}
+.adrow .t{font-weight:700;color:#fff;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adrow .x{font-size:12px;color:#9a9aa5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adrow .ops{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.adrow .ops button{font:inherit;font-size:12px;padding:5px 10px;border-radius:9px;border:1px solid #3a3a44;background:#1d1d23;color:#cfcfd8;cursor:pointer}
+.adrow .ops button.del{color:#ff9b9b;border-color:#5a2b2b}
+.adrow .ops button.on{color:#8fe0a5;border-color:#2b5a3a}
+.item{border-top:1px solid #24242b;padding:10px 0}
+.item:first-child{border-top:0}
+.item .lnk{display:block;direction:ltr;text-align:left;color:#f5c542;font-size:13px;word-break:break-all;text-decoration:none}
+.item .tgt{font-size:11px;color:#8a8a96;word-break:break-all;direction:ltr;text-align:left}
+.item .row2{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.item .n{background:rgba(245,197,66,.12);border:1px solid rgba(245,197,66,.4);color:#f5c542;border-radius:999px;padding:1px 9px;font-size:11px}
+.item select{width:auto;font-size:12px;padding:5px 8px;border-radius:9px}
+.item button.del{font:inherit;font-size:12px;padding:6px 10px;border-radius:9px;border:1px solid #5a2b2b;background:#1d1d23;color:#ff9b9b;cursor:pointer}
+.hint{font-size:13px;color:#b9b9c4;background:#16130a;border:1px solid #4a3d12;border-radius:14px;padding:12px 14px;margin:12px 0}
+.hide{display:none}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(0,0,0,.25);border-top-color:#171410;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-inline-end:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style></head><body>
+<header><b>الريان لينك</b><span class="sp"></span><a href="/">الرئيسية</a></header>
+<main>
+<div class="card" id="login">
+  <h1>لوحة الإدارة</h1>
+  <label for="pw">كلمة السر</label>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="كلمة سر الإدارة">
+  <button class="btn" id="go">دخول</button>
+  <p class="msg err" id="le"></p>
+</div>
+
+<div id="app" class="hide">
+  <h1>لوحة الإدارة</h1>
+  <div id="storage" class="badge on">التخزين شغال</div>
+
+  <div class="card">
+    <h2>📣 الإعلانات</h2>
+    <p class="msg" style="color:#9a9aa5;margin:0 0 6px">الترتيب من فوق لتحت هو ترتيب الظهور. أي تغيير هنا بيسري على كل اللينكات على طول.</p>
+    <div id="ads"><p class="msg" style="color:#9a9aa5">جاري التحميل…</p></div>
+    <button class="btn g" id="newad" style="margin-top:12px">➕ إعلان جديد</button>
+    <div id="editor" class="hide" style="margin-top:12px;border-top:1px solid #24242b;padding-top:10px">
+      <input type="hidden" id="a_id">
+      <label for="a_t">العنوان</label>
+      <input id="a_t" maxlength="80" placeholder="مثال: الريان AI">
+      <label for="a_x">النص</label>
+      <textarea id="a_x" maxlength="300" placeholder="سطر أو سطرين عن الإعلان"></textarea>
+      <label for="a_i">رابط الصورة (https) أو ارفع صورة من الموبايل</label>
+      <input id="a_i" dir="ltr" style="text-align:left" placeholder="https://...">
+      <input type="file" id="a_f" accept="image/*" style="margin-top:8px">
+      <label for="a_l">لينك الإعلان</label>
+      <input id="a_l" dir="ltr" style="text-align:left" placeholder="https://...">
+      <label for="a_p">رقم تليفون (اختياري)</label>
+      <input id="a_p" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx">
+      <label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" id="a_on" checked style="width:20px;height:20px"> الإعلان شغال</label>
+      <div class="preview" id="prev"></div>
+      <button class="btn" id="a_save">💾 حفظ الإعلان</button>
+      <button class="btn g" id="a_cancel">إلغاء</button>
+      <p class="msg" id="a_m"></p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>⚙️ الإعدادات</h2>
+    <label for="c_n">عدد الإعلانات الافتراضي في كل لينك</label>
+    <select id="c_n">
+      <option value="0">من غير إعلانات</option>
+      <option value="1">إعلان واحد</option>
+      <option value="2">إعلانين</option>
+      <option value="3">تلات إعلانات</option>
+    </select>
+    <button class="btn g" id="c_save" style="margin-top:10px">حفظ الإعداد</button>
+    <p class="msg" id="c_m"></p>
+    <p class="msg" style="color:#9a9aa5;margin-top:8px">تقدر تغيّر العدد لكل لينك لوحده من قائمة الروابط تحت.</p>
+  </div>
+
+  <div class="card">
+    <h2>🔗 الروابط</h2>
+    <div id="total" class="msg" style="color:#f5c542;margin:0 0 6px"></div>
+    <div id="list"><p class="msg" style="color:#9a9aa5">جاري التحميل…</p></div>
+  </div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ORIGIN="https://alrayan-links.vercel.app";
+let PW="", ADIMG="", ADS=[], CFG={per_link:1};
+const short=c=>ORIGIN+"/l/"+c;
+async function api(action,extra){
+  const body=Object.assign({action:action,password:PW},extra||{});
+  const r=await fetch("/api/links",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return await r.json();
+}
+function prev(){
+  const img=ADIMG||$("a_i").value.trim();
+  let h="";
+  if(img)h+='<img src="'+esc(img)+'" alt="">';
+  if($("a_t").value.trim())h+="<b>"+esc($("a_t").value.trim())+"</b>";
+  if($("a_x").value.trim())h+="<p>"+esc($("a_x").value.trim())+"</p>";
+  $("prev").innerHTML=h||'<p style="color:#8a8a96;margin:0">معاينة الإعلان</p>';
+}
+["a_t","a_x","a_i"].forEach(id=>$(id).addEventListener("input",prev));
+$("a_f").onchange=()=>{
+  const f=$("a_f").files[0];if(!f)return;
+  const im=new Image();
+  im.onload=()=>{
+    const c=document.createElement("canvas");
+    const k=Math.min(1,700/Math.max(im.width,im.height));
+    c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+    ADIMG=c.toDataURL("image/jpeg",.72);
+    $("a_m").className="msg ok";$("a_m").textContent="الصورة جاهزة للحفظ";prev();
+  };
+  im.src=URL.createObjectURL(f);
+};
+function openEditor(a){
+  a=a||{};
+  $("a_id").value=a.id||"";
+  $("a_t").value=a.title||"";$("a_x").value=a.text||"";
+  $("a_i").value=(a.img&&a.img.startsWith("http"))?a.img:"";
+  ADIMG=(a.img&&a.img.startsWith("data:"))?a.img:"";
+  $("a_l").value=a.link||"";$("a_p").value=a.phone||"";
+  $("a_on").checked=a.on!==false;
+  $("a_m").textContent="";
+  $("editor").classList.remove("hide");prev();
+  $("editor").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function drawAds(){
+  if(!ADS.length){$("ads").innerHTML='<p class="msg" style="color:#9a9aa5">مفيش إعلانات لسه. اضغط «إعلان جديد».</p>';return;}
+  $("ads").innerHTML=ADS.map((a,i)=>'<div class="adrow">'+
+    (a.img?'<img src="'+esc(a.img)+'" alt="">':'<img alt="">')+
+    '<div class="body"><div class="t">'+esc(a.title||"(بدون عنوان)")+'</div>'+
+    '<div class="x">'+esc(a.text||"")+'</div>'+
+    '<div class="ops">'+
+      '<button data-e="'+esc(a.id)+'">✏️ تعديل</button>'+
+      '<button data-t="'+esc(a.id)+'" class="'+(a.on?"on":"")+'">'+(a.on?"⏸️ إيقاف":"▶️ تشغيل")+'</button>'+
+      '<button data-u="'+esc(a.id)+'" '+(i===0?"disabled":"")+'>⬆️</button>'+
+      '<button data-dn="'+esc(a.id)+'" '+(i===ADS.length-1?"disabled":"")+'>⬇️</button>'+
+      '<button class="del" data-d="'+esc(a.id)+'">🗑️ حذف</button>'+
+    '</div></div></div>').join("");
+}
+async function loadAds(){
+  const d=await api("get_ad");
+  if(d.error){$("ads").innerHTML='<p class="msg err">❌ '+esc(d.error)+'</p>';return;}
+  ADS=d.ads||[];CFG=d.cfg||{per_link:1};
+  $("c_n").value=String(CFG.per_link==null?1:CFG.per_link);
+  drawAds();
+}
+$("ads").onclick=async e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.e)return openEditor(ADS.find(x=>x.id===b.dataset.e));
+  if(b.dataset.t){const a=ADS.find(x=>x.id===b.dataset.t);await api("save_ad",{ad:Object.assign({},a,{on:!a.on})});return loadAds();}
+  if(b.dataset.u||b.dataset.dn){await api("move_ad",{id:b.dataset.u||b.dataset.dn,dir:b.dataset.u?"up":"down"});return loadAds();}
+  if(b.dataset.d){if(!confirm("تحذف الإعلان ده؟"))return;await api("del_ad",{id:b.dataset.d});return loadAds();}
+};
+$("newad").onclick=()=>openEditor(null);
+$("a_cancel").onclick=()=>{$("editor").classList.add("hide");$("a_m").textContent="";};
+$("a_save").onclick=async()=>{
+  $("a_save").disabled=true;$("a_save").innerHTML='<i class="spin"></i> بحفظ…';$("a_m").textContent="";
+  const d=await api("save_ad",{ad:{id:$("a_id").value,title:$("a_t").value,text:$("a_x").value,img:ADIMG||$("a_i").value.trim(),link:$("a_l").value.trim(),phone:$("a_p").value.trim(),on:$("a_on").checked}});
+  $("a_save").disabled=false;$("a_save").textContent="💾 حفظ الإعلان";
+  if(d.error){$("a_m").className="msg err";$("a_m").textContent="❌ "+d.error;return;}
+  $("a_m").className="msg ok";$("a_m").textContent="✅ الإعلان اتحفظ";
+  $("editor").classList.add("hide");loadAds();
+};
+$("c_save").onclick=async()=>{
+  const d=await api("set_cfg",{per_link:parseInt($("c_n").value||"0",10)});
+  if(d.error){$("c_m").className="msg err";$("c_m").textContent="❌ "+d.error;}
+  else{$("c_m").className="msg ok";$("c_m").textContent="✅ الإعداد اتحفظ";}
+};
+async function login(){
+  if(!$("pw").value){$("le").textContent="اكتب كلمة السر";return;}
+  PW=$("pw").value;
+  $("go").disabled=true;$("go").innerHTML='<i class="spin"></i> بنتحقق…';$("le").textContent="";
+  let d={};try{d=await api("login");}catch(e){d={error:"مش عارف أوصل للسيرفر"};}
+  $("go").disabled=false;$("go").textContent="دخول";
+  if(d.error){PW="";$("le").textContent="❌ "+d.error;return;}
+  $("login").classList.add("hide");$("app").classList.remove("hide");
+  if(d.storage===false){$("storage").className="badge off";$("storage").textContent="التخزين لسه مش متظبط";}
+  loadAds();load();
+}
+function opts(sel){
+  const o=[["","زي الافتراضي"],["0","من غير إعلانات"],["1","إعلان واحد"],["2","إعلانين"],["3","تلات إعلانات"]];
+  return o.map(([v,t])=>'<option value="'+v+'"'+(String(sel==null?"":sel)===v?" selected":"")+'>'+t+'</option>').join("");
+}
+async function load(){
+  $("list").innerHTML='<p class="msg" style="color:#9a9aa5">جاري التحميل…</p>';
+  let d={};try{d=await api("list");}catch(e){d={error:"مش عارف أجيب الروابط"};}
+  if(d.error){$("list").innerHTML='<p class="msg err">❌ '+esc(d.error)+'</p>';return;}
+  const L=d.links||[];
+  const tc=L.reduce((a,b)=>a+(b.c||0),0);
+  $("total").textContent=L.length?L.length+" لينك · "+tc+" زيارة":"";
+  if(!L.length){$("list").innerHTML='<p class="msg" style="color:#9a9aa5">مفيش روابط لسه.</p>';return;}
+  $("list").innerHTML=L.map(it=>'<div class="item"><a class="lnk" href="'+esc(short(it.code))+'" target="_blank" rel="noopener">'+esc(short(it.code))+'</a>'+
+    '<div class="tgt">'+esc(it.u)+'</div>'+
+    '<div class="row2"><span class="n">'+esc(it.c||0)+' زيارة</span>'+
+    '<select data-a="'+esc(it.code)+'">'+opts(it.a)+'</select>'+
+    '<span style="flex:1"></span><button class="del" data-d="'+esc(it.code)+'">حذف</button></div></div>').join("");
+}
+$("list").onchange=async e=>{
+  const s=e.target.closest("select");if(!s||!s.dataset.a)return;
+  const d=await api("set_link_ads",{code:s.dataset.a,ads:s.value});
+  if(d.error)alert(d.error);
+};
+$("list").onclick=async e=>{
+  const b=e.target.closest("button");if(!b||!b.dataset.d)return;
+  if(!confirm("تحذف اللينك ده؟"))return;
+  const d=await api("del",{code:b.dataset.d});
+  if(d.error)alert(d.error);else load();
+};
+$("go").onclick=login;
+$("pw").onkeydown=e=>{if(e.key==="Enter")login();};
+</script></body></html>
+'''
+
+DEFAULT_ADS = [{
+    "id": "default1",
+    "title": "الريان جولد بلس",
+    "text": "خدمات إعلانات وتصميم من وكالة الريان جولد بلس.",
+    "img": "",
+    "link": "",
+    "video": "",
+    "phone": "",
+    "on": True,
+}]
 
 
 def kv(*cmds):
@@ -86,25 +493,49 @@ def unpack(code):
         return None
 
 
-DEFAULT_AD = {"title": "الريان جولد بلس", "text": "خدمات إعلانات وتصميم من وكالة الريان جولد بلس.", "link": "", "on": True}
-
-
-def ad_cfg():
+def ads_all():
     raw = None
-    r = kv(["GET", "ad"]) if has_kv() else None
-    if r:
-        raw = r[0].get("result")
+    if has_kv():
+        r = kv(["GET", "ads"])
+        if r:
+            raw = r[0].get("result")
     if not raw:
-        raw = os.environ.get("AD_JSON")
-    if not raw:
-        return dict(DEFAULT_AD)
+        return [dict(a) for a in DEFAULT_ADS]
     try:
-        a = json.loads(raw)
+        lst = json.loads(raw)
     except Exception:
-        return None
-    if not isinstance(a, dict) or not a.get("on"):
-        return None
-    return a
+        return [dict(a) for a in DEFAULT_ADS]
+    if not isinstance(lst, list):
+        return [dict(a) for a in DEFAULT_ADS]
+    out = []
+    for a in lst:
+        if isinstance(a, dict):
+            out.append(a)
+    return out
+
+
+def cfg_get():
+    if has_kv():
+        r = kv(["GET", "cfg"])
+        if r and r[0].get("result"):
+            try:
+                c = json.loads(r[0]["result"])
+                if isinstance(c, dict):
+                    return {"per_link": max(0, min(MAX_ADS, num(c.get("per_link"), 1)))}
+            except Exception:
+                pass
+    return {"per_link": 1}
+
+
+def ads_for_link(link):
+    n = link.get("a")
+    if n is None:
+        n = cfg_get().get("per_link", 1)
+    n = max(0, min(MAX_ADS, num(n, 1)))
+    if n == 0:
+        return []
+    on = [a for a in ads_all() if a.get("on")]
+    return on[:n]
 
 
 CSS = """
@@ -113,14 +544,13 @@ body{margin:0;font-family:Cairo,system-ui,-apple-system,"Segoe UI",Tahoma,sans-s
 background-image:radial-gradient(circle at 50% -10%,rgba(245,197,66,.16),transparent 55%)}
 .wrap{max-width:560px;margin:0 auto;padding:22px 16px 40px}
 .top{display:flex;align-items:center;gap:10px;justify-content:center;margin-bottom:18px}
-.top img{width:36px;height:36px;border-radius:11px;background:#17171c}
 .top b{font-size:18px;color:#f5c542;letter-spacing:.3px}
 .card{background:#141418;border:1px solid #2a2a31;border-radius:18px;padding:16px;margin:14px 0;box-shadow:0 6px 24px rgba(0,0,0,.45)}
 .ad{display:block;text-decoration:none;color:inherit;position:relative;border-color:rgba(245,197,66,.45)}
 .ad .tag{position:absolute;top:10px;left:10px;background:rgba(245,197,66,.15);color:#f5c542;font-size:11px;
 border:1px solid rgba(245,197,66,.5);border-radius:999px;padding:1px 9px}
-.ad img{width:100%;max-height:220px;object-fit:cover;border-radius:12px;display:block;margin-bottom:10px}
-.ad video{width:100%;max-height:240px;border-radius:12px;display:block;margin-bottom:10px;background:#000}
+.ad img{width:100%;max-height:200px;object-fit:cover;border-radius:12px;display:block;margin-bottom:10px}
+.ad video{width:100%;max-height:220px;border-radius:12px;display:block;margin-bottom:10px;background:#000}
 .ad b{display:block;font-size:17px;color:#fff;margin:2px 0 4px}
 .ad p{margin:0;color:#bdbdc6;font-size:14px}
 .adbtn{display:inline-block;margin-top:10px;background:linear-gradient(135deg,#f5c542,#d9a520);color:#171410;
@@ -143,8 +573,6 @@ h1{font-size:22px;margin:6px 0 4px;color:#fff}
 
 
 def ad_html(ad):
-    if not ad:
-        return ""
     img = str(ad.get("img") or "").strip()
     video = str(ad.get("video") or "").strip()
     link = str(ad.get("link") or "").strip()
@@ -172,8 +600,9 @@ def ad_html(ad):
     return wrap
 
 
-def page_go(target, ad):
+def page_go(target, ads):
     h = host_of(target)
+    body = "".join(ad_html(a) for a in ads)
     return """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b0b0d"><meta name="robots" content="noindex">
@@ -198,7 +627,7 @@ var iv=setInterval(function(){n--;if(n<=0){clearInterval(iv);msg.textContent="ج
 msg.textContent="استنى "+n+" ثواني…";bar.style.width=Math.round((1-n/%d)*100)+"%%";},1000);
 document.getElementById("go").addEventListener("click",function(e){e.preventDefault();go();});
 })();
-</script></body></html>""" % (CSS, ad_html(ad), html.escape(h or target), WAIT,
+</script></body></html>""" % (CSS, body, html.escape(h or target), WAIT,
                              html.escape(target, quote=True),
                              json.dumps(target).replace("</", "<\\/"), WAIT, WAIT)
 
@@ -234,29 +663,40 @@ class handler(BaseHTTPRequestHandler):
         self._out(code, json.dumps(obj, ensure_ascii=False), "application/json; charset=utf-8")
 
     def do_GET(self):
-        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path.rstrip("/") or "/"
+        if path in ("/", "/index.html", "/links"):
+            return self._out(200, INDEX_HTML)
+        if path in ("/admin", "/admin.html"):
+            return self._out(200, ADMIN_HTML)
+        q = urllib.parse.parse_qs(parsed.query)
         code = (q.get("code") or [""])[0].strip()
-        if not GET_RE.match(code):
+        if not code and path.startswith("/l/"):
+            code = path[3:].strip()
+        if not GET_RE.match(code or ""):
             return self._out(404, page_msg("اللينك ده مش موجود", "يمكن اللينك اتكتب غلط، أو صاحبه مسحه."))
-        target = None
+        link = None
         if has_kv():
             r = kv(["HGET", "slnk", code], ["INCR", "slnkc:" + code])
             if r and r[0].get("result"):
                 try:
-                    target = json.loads(r[0]["result"]).get("u")
+                    link = json.loads(r[0]["result"])
                 except Exception:
-                    target = None
+                    link = None
         else:
-            target = unpack(code)
-        target = clean_url(target)
+            u = unpack(code)
+            link = {"u": u} if u else None
+        if not link:
+            return self._out(404, page_msg("اللينك ده مش موجود", "يمكن اللينك اتكتب غلط، أو صاحبه مسحه."))
+        target = clean_url(link.get("u"))
         if not target:
             return self._out(404, page_msg("اللينك ده مش موجود", "يمكن اللينك اتكتب غلط، أو صاحبه مسحه."))
-        self._out(200, page_go(target, ad_cfg()))
+        self._out(200, page_go(target, ads_for_link(link)))
 
     def do_POST(self):
         try:
             n = int(self.headers.get("Content-Length", 0))
-            body = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 400000 else {}
+            body = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 900000 else {}
             if not isinstance(body, dict):
                 body = {}
         except Exception:
@@ -273,6 +713,8 @@ class handler(BaseHTTPRequestHandler):
                 return self._json({"error": "الاسم لازم يكون من 3 لـ 40 حرف إنجليزي أو رقم"}, 400)
             if want and want.lower() in RESERVED:
                 return self._json({"error": "الاسم ده محجوز، اختار اسم تاني"}, 409)
+            rawads = str(body.get("ads", "")).strip()
+            a = None if rawads == "" else max(0, min(MAX_ADS, num(rawads, 1)))
             if not has_kv():
                 packed = pack(url)
                 if len(packed) > 1200:
@@ -286,10 +728,13 @@ class handler(BaseHTTPRequestHandler):
                     return self._json({"error": "عملت لينكات كتير في وقت قصير، استنى شوية وجرب تاني"}, 429)
             except Exception:
                 pass
-            rec = json.dumps({"u": url, "t": int(time.time())}, ensure_ascii=False)
+            rec = {"u": url, "t": int(time.time())}
+            if a is not None:
+                rec["a"] = a
+            recs = json.dumps(rec, ensure_ascii=False)
             codes = [want] if want else ["".join(secrets.choice("abcdefghijkmnpqrstuvwxyz23456789") for _ in range(6)) for _ in range(6)]
             for c in codes:
-                r = kv(["HSETNX", "slnk", c, rec])
+                r = kv(["HSETNX", "slnk", c, recs])
                 if r and num(r[0].get("result")) == 1:
                     return self._json({"ok": True, "code": c, "u": url})
             if want:
@@ -314,6 +759,99 @@ class handler(BaseHTTPRequestHandler):
         if act == "login":
             return self._json({"ok": True, "storage": has_kv()})
 
+        if act == "get_ad":
+            return self._json({"ok": True, "ads": ads_all(), "cfg": cfg_get()})
+
+        if act == "save_ad":
+            if not has_kv():
+                return self._json({"error": "التخزين لسه مش متظبط، الإعلانات مش هتتحفظ"}, 503)
+            a = body.get("ad") or {}
+            if not isinstance(a, dict):
+                return self._json({"error": "بيانات غير صالحة"}, 400)
+            out = {
+                "id": str(a.get("id") or "")[:40],
+                "title": str(a.get("title", ""))[:80],
+                "text": str(a.get("text", ""))[:300],
+                "img": str(a.get("img", ""))[:400000],
+                "link": str(a.get("link", ""))[:400],
+                "video": str(a.get("video", ""))[:400],
+                "phone": str(a.get("phone", ""))[:30],
+                "on": bool(a.get("on", True)),
+            }
+            if out["link"] and not out["link"].startswith(("http://", "https://")):
+                out["link"] = "https://" + out["link"]
+            if out["img"] and not out["img"].startswith(("http://", "https://", "data:image/")):
+                out["img"] = "https://" + out["img"]
+            lst = ads_all()
+            if not out["id"]:
+                out["id"] = secrets.token_hex(4)
+                lst.append(out)
+            else:
+                found = False
+                for i, x in enumerate(lst):
+                    if str(x.get("id")) == out["id"]:
+                        lst[i] = out
+                        found = True
+                        break
+                if not found:
+                    lst.append(out)
+            if len(lst) > 20:
+                return self._json({"error": "أقصى عدد إعلانات 20"}, 400)
+            kv(["SET", "ads", json.dumps(lst, ensure_ascii=False)])
+            return self._json({"ok": True, "id": out["id"]})
+
+        if act == "del_ad":
+            if not has_kv():
+                return self._json({"error": "التخزين لسه مش متظبط"}, 503)
+            aid = str(body.get("id", ""))
+            lst = [x for x in ads_all() if str(x.get("id")) != aid]
+            kv(["SET", "ads", json.dumps(lst, ensure_ascii=False)])
+            return self._json({"ok": True})
+
+        if act == "move_ad":
+            if not has_kv():
+                return self._json({"error": "التخزين لسه مش متظبط"}, 503)
+            aid = str(body.get("id", ""))
+            up = str(body.get("dir", "up")) == "up"
+            lst = ads_all()
+            idx = next((i for i, x in enumerate(lst) if str(x.get("id")) == aid), -1)
+            if idx < 0:
+                return self._json({"error": "الإعلان مش موجود"}, 404)
+            j = idx - 1 if up else idx + 1
+            if 0 <= j < len(lst):
+                lst[idx], lst[j] = lst[j], lst[idx]
+                kv(["SET", "ads", json.dumps(lst, ensure_ascii=False)])
+            return self._json({"ok": True})
+
+        if act == "set_cfg":
+            if not has_kv():
+                return self._json({"error": "التخزين لسه مش متظبط"}, 503)
+            per = max(0, min(MAX_ADS, num(body.get("per_link"), 1)))
+            kv(["SET", "cfg", json.dumps({"per_link": per})])
+            return self._json({"ok": True})
+
+        if act == "set_link_ads":
+            if not has_kv():
+                return self._json({"error": "التخزين لسه مش متظبط"}, 503)
+            code = str(body.get("code", "")).strip()
+            if not CODE_RE.match(code):
+                return self._json({"error": "اسم غير صالح"}, 400)
+            r = kv(["HGET", "slnk", code])
+            raw = r[0].get("result") if r else None
+            if not raw:
+                return self._json({"error": "اللينك مش موجود"}, 404)
+            try:
+                rec = json.loads(raw)
+            except Exception:
+                return self._json({"error": "بيانات اللينك مش سليمة"}, 500)
+            v = str(body.get("ads", "")).strip()
+            if v == "":
+                rec.pop("a", None)
+            else:
+                rec["a"] = max(0, min(MAX_ADS, num(v, 1)))
+            kv(["HSET", "slnk", code, json.dumps(rec, ensure_ascii=False)])
+            return self._json({"ok": True})
+
         if act == "list":
             r = kv(["HGETALL", "slnk"])
             raw = (r[0].get("result") or []) if r else []
@@ -323,7 +861,10 @@ class handler(BaseHTTPRequestHandler):
                     j = json.loads(raw[i + 1])
                 except Exception:
                     continue
-                items.append({"code": raw[i], "u": j.get("u", ""), "t": num(j.get("t"))})
+                it = {"code": raw[i], "u": j.get("u", ""), "t": num(j.get("t"))}
+                if "a" in j:
+                    it["a"] = j.get("a")
+                items.append(it)
             items.sort(key=lambda x: -x["t"])
             items = items[:300]
             if items:
@@ -340,30 +881,6 @@ class handler(BaseHTTPRequestHandler):
             if not CODE_RE.match(code):
                 return self._json({"error": "اسم غير صالح"}, 400)
             kv(["HDEL", "slnk", code], ["DEL", "slnkc:" + code])
-            return self._json({"ok": True})
-
-        if act == "get_ad":
-            a = ad_cfg() or {}
-            return self._json({"ok": True, "ad": {k: a.get(k, "") for k in ("title", "text", "img", "link", "video", "phone", "on")}})
-
-        if act == "save_ad":
-            a = body.get("ad") or {}
-            if not isinstance(a, dict):
-                return self._json({"error": "بيانات غير صالحة"}, 400)
-            out = {
-                "title": str(a.get("title", ""))[:80],
-                "text": str(a.get("text", ""))[:300],
-                "img": str(a.get("img", ""))[:300000],
-                "link": str(a.get("link", ""))[:400],
-                "video": str(a.get("video", ""))[:400],
-                "phone": str(a.get("phone", ""))[:30],
-                "on": bool(a.get("on", True)),
-            }
-            if out["link"] and not out["link"].startswith(("http://", "https://")):
-                out["link"] = "https://" + out["link"]
-            if out["img"] and not out["img"].startswith(("http://", "https://", "data:image/")):
-                out["img"] = "https://" + out["img"]
-            kv(["SET", "ad", json.dumps(out, ensure_ascii=False)])
             return self._json({"ok": True})
 
         return self._json({"error": "إجراء غير معروف"}, 400)
