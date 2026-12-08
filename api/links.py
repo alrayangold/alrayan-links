@@ -866,7 +866,7 @@ def ad_html(ad):
     title = str(ad.get("title") or "").strip()
     text = str(ad.get("text") or "").strip()
     inner = '<span class="tag">إعلان</span>'
-    if img.startswith(("http://", "https://", "data:image/")):
+    if img.startswith(("http://", "https://", "data:image/", "/i/")):
         inner += '<img src="%s" alt="">' % html.escape(img, quote=True)
     elif video.lower().startswith("http") and ".mp4" in video.lower():
         inner += '<video src="%s" controls muted playsinline preload="metadata"></video>' % html.escape(video, quote=True)
@@ -1134,7 +1134,9 @@ class handler(BaseHTTPRequestHandler):
             }
             if out["link"] and not out["link"].startswith(("http://", "https://")):
                 out["link"] = "https://" + out["link"]
-            if out["img"] and not out["img"].startswith(("http://", "https://", "data:image/")):
+            if out["img"].startswith("https:///i/"):
+                out["img"] = out["img"][8:]
+            elif out["img"] and not out["img"].startswith(("http://", "https://", "data:image/", "/i/")):
                 out["img"] = "https://" + out["img"]
             lst = ads_all()
             if not out["id"]:
