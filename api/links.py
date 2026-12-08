@@ -1071,7 +1071,7 @@ VPN_SOURCES = (
     "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt",
 )
 _VPN = {"starts": None, "ends": None, "ts": 0.0, "count": 0, "err": ""}
-VCHUNK = 4 * 1024 * 1024
+VCHUNK = 3 * 1024 * 1024
 VPN_REFRESH = 7 * 86400
 
 
