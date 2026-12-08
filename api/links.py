@@ -609,13 +609,18 @@ def _blob_put(pathname, body, ctype):
 
 
 def _blob_delete(pathname):
-    try:
-        req = urllib.request.Request(_blob_base() + "/" + pathname, method="DELETE", headers=_blob_auth())
-        with urllib.request.urlopen(req, timeout=8) as r:
-            r.read()
-        return True
-    except Exception:
-        return False
+    attempts = (({"x-vercel-blob-access": "private"}, ""), ({}, "?access=private"), ({"x-vercel-blob-access": "private"}, "?access=private"))
+    for extra, q in attempts:
+        try:
+            h = dict(_blob_auth())
+            h.update(extra)
+            req = urllib.request.Request(_blob_base() + "/" + pathname + q, method="DELETE", headers=h)
+            with urllib.request.urlopen(req, timeout=8) as r:
+                r.read()
+            return True
+        except Exception:
+            continue
+    return False
 
 
 def _blob_fetch(pathname):
@@ -1083,6 +1088,12 @@ class handler(BaseHTTPRequestHandler):
                 info = {"error": str(e)[:150]}
             return self._json({"ok": True, "state": info, "variant": _BLOB_VARIANT})
 
+        if act == "del_img":
+            name = str(body.get("name", ""))
+            if not re.match(r"^ads/[a-f0-9]{6,32}\.(jpg|png)$", name):
+                return self._json({"error": "اسم غير صالح"}, 400)
+            return self._json({"ok": _blob_delete(name)})
+
         if act == "set_pw":
             new = str(body.get("new", ""))
             if len(new) < 6:
@@ -1109,9 +1120,9 @@ class handler(BaseHTTPRequestHandler):
             name = "ads/%s.%s" % (secrets.token_hex(6), ext)
             try:
                 _o, vi = _blob_put(name, raw, "image/" + ("png" if ext == "png" else "jpeg"))
-            except Exception as e:
-                return self._json({"error": "مقدرتش أرفع الصورة، جرب تاني", "dbg": str(e)[:400]}, 500)
-            return self._json({"ok": True, "url": "/i/" + name, "v": vi})
+            except Exception:
+                return self._json({"error": "مقدرتش أرفع الصورة، جرب تاني"}, 500)
+            return self._json({"ok": True, "url": "/i/" + name})
 
         if act == "get_ad":
             return self._json({"ok": True, "ads": ads_all(), "cfg": cfg_get()})
