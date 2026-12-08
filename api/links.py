@@ -300,6 +300,14 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#f5c542;box-sh
   </div>
 
   <div class="card">
+    <h2>🛠️ أدوات</h2>
+    <p class="msg" style="color:#9a9aa5;margin:0 0 6px">لو الإعلانات أو الإعدادات اختفت فجأة، اضغط إصلاح وهيرجع آخر نسخة سليمة.</p>
+    <button class="btn g" id="fx_rep">إصلاح الإعدادات</button>
+    <button class="btn g" id="fx_med" style="margin-top:8px">ملفات الإعلانات</button>
+    <p class="msg" id="fx_m" style="white-space:pre-line;direction:ltr;text-align:left"></p>
+  </div>
+
+  <div class="card">
     <h2>🔑 كلمة السر</h2>
     <label for="p_old">كلمة السر الحالية</label>
     <input id="p_old" type="password" autocomplete="current-password" placeholder="كلمة السر الحالية">
@@ -399,6 +407,21 @@ $("c_save").onclick=async()=>{
   if(d.error){$("c_m").className="msg err";$("c_m").textContent="❌ "+d.error;}
   else{$("c_m").className="msg ok";$("c_m").textContent="✅ الإعداد اتحفظ";}
 };
+$("fx_rep").onclick=async()=>{
+  $("fx_m").className="msg";$("fx_m").textContent="بصلّح…";
+  const d=await api("repair");
+  if(d.error){$("fx_m").className="msg err";$("fx_m").textContent="❌ "+d.error;return;}
+  $("fx_m").className="msg ok";
+  $("fx_m").textContent=d.restored?"✅ رجّعت نسخة فيها بيانات ("+d.score+")":"مفيش نسخة أحسن من الحالي";
+  loadAds();
+};
+$("fx_med").onclick=async()=>{
+  const d=await api("media");
+  if(d.error){$("fx_m").className="msg err";$("fx_m").textContent="❌ "+d.error;return;}
+  $("fx_m").className="msg";
+  $("fx_m").textContent=((d.files||[]).map(f=>f.n+"  "+Math.round(f.s/1024)+"KB").join("\n"))||"مفيش ملفات";
+};
+
 async function loadNet(){
   let d={};try{d=await api("net");}catch(e){d={error:"مش عارف أجيب القائمة"};}
   if(d.error){$("net_list").innerHTML='<p class="msg err">❌ '+esc(d.error)+'</p>';return;}
@@ -588,7 +611,7 @@ def has_kv():
 
 
 BLOB_PATH = "lnk/state.json"
-_BLOB = {"doc": None, "dirty": False, "url": ""}
+_BLOB = {"doc": None, "dirty": False, "url": "", "ok": False}
 
 
 def blob_token():
@@ -637,12 +660,34 @@ def _state_versions():
     return out
 
 
+def _blob_list2(prefix, limit=1000):
+    try:
+        u = _blob_base() + "?prefix=" + urllib.parse.quote(prefix) + "&limit=" + str(limit)
+        req = urllib.request.Request(u, headers=_blob_auth())
+        with urllib.request.urlopen(req, timeout=10) as r:
+            j = json.loads(r.read() or b"{}")
+        return (j.get("blobs") or []), True
+    except Exception:
+        return [], False
+
+
 def _blob_read():
-    for b in _state_versions():
+    items, ok = _blob_list2(STATE_PREFIX)
+    if not ok:
+        time.sleep(0.3)
+        items, ok = _blob_list2(STATE_PREFIX)
+        if not ok:
+            return None
+    vs = [b for b in items if str(b.get("pathname") or "").startswith(STATE_PREFIX)
+          and str(b.get("pathname") or "").endswith(".json") and b.get("url")]
+    vs.sort(key=lambda b: str(b.get("uploadedAt") or ""), reverse=True)
+    if not vs:
+        return {"kv": {}, "hash": {}}
+    for b in vs:
         d = _blob_json_of(b["url"])
         if isinstance(d, dict) and isinstance(d.get("kv"), dict) and isinstance(d.get("hash"), dict):
             return d
-    return {"kv": {}, "hash": {}}
+    return None
 
 
 def _blob_write(doc):
@@ -883,6 +928,7 @@ def link_list():
 def _store_begin():
     _BLOB["doc"] = None
     _BLOB["dirty"] = False
+    _BLOB["ok"] = False
     _BLOB["url"] = ""
 
 BOT_RE = re.compile(r"(bot|crawl|spider|curl|wget|python|java|httpclient|headless|phantom|selenium|puppeteer|playwright|okhttp|axios|go-http|libwww|scrapy|facebookexternalhit|preview|monitor)", re.I)
@@ -1077,14 +1123,17 @@ def pw_check(pw):
 
 def _blob_doc():
     if _BLOB["doc"] is None:
-        _BLOB["doc"] = _blob_read()
+        d = _blob_read()
+        _BLOB["ok"] = isinstance(d, dict)
+        _BLOB["doc"] = d if isinstance(d, dict) else {"kv": {}, "hash": {}}
     return _BLOB["doc"]
 
 
 def flush_store():
     if not _BLOB["dirty"]:
         return
-    if _BLOB["doc"] is None:
+    if _BLOB["doc"] is None or not _BLOB.get("ok"):
+        # we never managed to read the real state: writing now would wipe it
         _BLOB["dirty"] = False
         return
     name = "lnk/state.%d%s.json" % (int(time.time() * 1000), secrets.token_hex(2))
@@ -1092,9 +1141,15 @@ def flush_store():
         _blob_put(name, json.dumps(_BLOB["doc"], ensure_ascii=False).encode(), "application/json")
         _BLOB["dirty"] = False
         try:
-            for b in _state_versions():
-                if b.get("pathname") != name:
-                    _blob_delete(b["pathname"])
+            now_ms = time.time() * 1000
+            for b in _state_versions()[3:]:
+                pn = str(b.get("pathname") or "")
+                try:
+                    ts = int(pn.split(".")[1])
+                except Exception:
+                    ts = 0
+                if ts and now_ms - ts > 600000:
+                    _blob_delete(pn)
         except Exception:
             pass
     except Exception:
@@ -1877,6 +1932,47 @@ class handler(BaseHTTPRequestHandler):
             except Exception:
                 return self._json({"error": "مقدرتش أحفظ التعديل، جرب تاني"}, 500)
             return self._json({"ok": True})
+
+        if act == "repair":
+            vs = _state_versions()
+            best = None
+            best_score = -1
+            for b in vs:
+                d = _blob_json_of(b.get("url"))
+                if not isinstance(d, dict):
+                    continue
+                kvd = d.get("kv") or {}
+                score = len(kvd)
+                try:
+                    score += len(json.loads(kvd.get("ads") or "[]")) * 10
+                except Exception:
+                    pass
+                if score > best_score:
+                    best_score = score
+                    best = d
+            cur = _blob_read()
+            cur_score = -1
+            if isinstance(cur, dict):
+                cur_score = len(cur.get("kv") or {})
+                try:
+                    cur_score += len(json.loads((cur.get("kv") or {}).get("ads") or "[]")) * 10
+                except Exception:
+                    pass
+            if best is None or best_score <= cur_score:
+                return self._json({"ok": True, "restored": False, "score": cur_score,
+                                   "versions": len(vs)})
+            _BLOB["doc"] = best
+            _BLOB["ok"] = True
+            _BLOB["dirty"] = True
+            flush_store()
+            return self._json({"ok": True, "restored": True, "score": best_score,
+                               "versions": len(vs)})
+
+        if act == "media":
+            files = []
+            for b in _blob_list("ads/"):
+                files.append({"n": b.get("pathname"), "s": num(b.get("size"))})
+            return self._json({"ok": True, "files": files})
 
         if act == "storage":
             if not has_blob():
