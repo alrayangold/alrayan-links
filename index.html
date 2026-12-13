@@ -49,7 +49,7 @@ footer a{color:#8a8a96;text-decoration:none;margin:0 6px}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(0,0,0,.25);border-top-color:#171410;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-inline-end:6px}
 @keyframes sp{to{transform:rotate(360deg)}}
 </style></head><body>
-<header><b>الريان لينك</b><span class="sp"></span><a href="/admin">الإدارة</a></header>
+<header><b>الريان لينك</b><span class="sp"></span><a href="/admin">الإدارة</a><a href="/join">اكسب من لينكاتك</a></header>
 <main>
 <h1>اختصر أي لينك في <span>ثانية</span></h1>
 <p class="sub">الصق اللينك، هتاخد لينك قصير تقدر تبعته لأي حد. ولما حد يفتحه بيشوف صفحة سريعة وبعدها بيتحول على اللينك الأصلي.</p>
@@ -59,7 +59,7 @@ footer a{color:#8a8a96;text-decoration:none;margin:0 6px}
   <input id="u" inputmode="url" dir="ltr" style="text-align:left" placeholder="https://example.com/page">
   <label for="n">اسم اللينك (اختياري)</label>
   <div class="pfx"><span>alrayan-links.vercel.app/l/</span><input id="n" dir="ltr" style="text-align:left" placeholder="اسم من اختيارك"></div>
-  <button class="btn" id="mk">اعمل اللينك</button>
+  <button class="btn" id="mk">اعمل اللينك</button><a href="/join" class="btn" style="text-align:center;text-decoration:none">اكسب من لينكاتك</a>
   <p class="msg" id="m"></p>
 </div>
 
@@ -83,7 +83,7 @@ footer a{color:#8a8a96;text-decoration:none;margin:0 6px}
   <div class="feat"><b>اسم على مزاجك</b>تقدر تختار اسم اللينك بنفسك.</div>
 </div>
 </main>
-<footer><a href="/admin">لوحة الإدارة</a><a href="/">الرئيسية</a></footer>
+<footer><a href="/admin">لوحة الإدارة</a><a href="/">الرئيسية</a><a href="/join">اكسب من لينكاتك</a></footer>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
